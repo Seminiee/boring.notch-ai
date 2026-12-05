@@ -21,8 +21,12 @@ struct DynamicNotchApp: App {
     let updaterController: SPUStandardUpdaterController
 
     init() {
+        // Fork: in-app updates are disabled on purpose. The upstream appcast would replace this
+        // build with the original app. Not starting the updater keeps `canCheckForUpdates` false,
+        // so "Check for Updates…" is disabled and no automatic update cycle runs.
+        // Pull upstream changes with git instead (see README / docs/IMPLEMENTATION_PLAN.md).
         updaterController = SPUStandardUpdaterController(
-            startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
 
         // Initialize the settings window controller with the updater controller
         SettingsWindowController.shared.setUpdaterController(updaterController)

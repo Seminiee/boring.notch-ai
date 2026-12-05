@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 기준 SHA | `b7611bbf32c627a3427408fc142486900d71a23f` (`main`) |
-| 변경 상태 | 브랜치 `feature/ai-control-center` (fork `Seminiee/boring.notch-ai`), 커밋 3개 |
+| 변경 상태 | 브랜치 `feature/ai-control-center` (fork `Seminiee/boring.notch-ai`) |
 | 요구사항 | `REQUIREMENTS.md` v0.1 — §3.1(P0 AI 페이지), §3.3(상태 표시), §4(아키텍처), §5.1(내부 모델), §7 Phase 0–1, §8 |
 | 설계 문서 | `docs/IMPLEMENTATION_PLAN.md` |
 
@@ -23,8 +23,9 @@ git diff b7611bb...feature/ai-control-center -- boringNotch/ContentView.swift bo
 ```
 
 - 신규: `boringNotch/AIControlCenter/**`, `AIControlCenterTests/**`, `docs/*.md`, `README.md` 상단 fork 고지
+- fork 설정: Bundle ID·표시 이름(pbxproj), XPC 서비스 이름 2곳, `TipStore` 아이콘 ID, Sparkle 비활성화(`Info.plist`, `boringNotchApp.swift`)
 
-`INITIAL_PROMPT.md`, `REQUIREMENTS.md`는 사용자가 작성한 문서로 저장소에 커밋하지 않았다 (로컬에만 있음). 리뷰어는 로컬 사본을 읽는다.
+`INITIAL_PROMPT.md`, `REQUIREMENTS.md`는 사용자가 작성한 지시·명세 문서로, 저장소 루트에 포함되어 있다.
 
 ## 3. 변경 요약
 
@@ -85,7 +86,7 @@ codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOF
 
 - [차단] Xcode first-launch 구성 요소 미설치 → 빌드 기준선 없음.
 - [Phase 2 차단] CodexBar 미설치 → 실제 스키마 미검증.
-- [결정 필요] Sparkle 자동 업데이트가 커스텀 빌드를 덮어쓸 수 있음. bundle ID / 피드 / 자동 확인 설정 정책을 정해야 함.
+- [해결] Sparkle 앱 내 업데이트 비활성화 + Bundle ID `com.seminiee.boringnotch.ai`로 변경 (사용자 승인). Xcode 빌드로는 아직 검증하지 못함.
 - [결정 필요] AI 기능 기본 활성화(`true`)와 그로 인한 탭 바 표시 변경을 유지할지.
 
 ## 8. 리뷰 기록

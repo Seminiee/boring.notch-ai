@@ -13,12 +13,12 @@
 | Xcode | 27.2 (27B52) | `xcodebuild -version` |
 | Swift | 6.4.2 | `swift --version` |
 | 앱 배포 대상 | macOS 14.0, Swift 5 모드, `SWIFT_STRICT_CONCURRENCY = targeted` | `boringNotch.xcodeproj/project.pbxproj` |
-| Bundle ID | `theboringteam.boringnotch` (변경 안 함) | pbxproj |
+| Bundle ID | 원본 `theboringteam.boringnotch` → fork에서 `com.seminiee.boringnotch.ai`로 변경 (XPC helper: `com.seminiee.boringnotch.ai.BoringNotchXPCHelper`), 표시 이름 "Boring Notch AI" | pbxproj, §6-3 |
 | 프로젝트 구조 | `objectVersion = 70`, `PBXFileSystemSynchronizedRootGroup` → `boringNotch/` 아래 신규 파일은 pbxproj 수정 없이 앱 타깃에 포함 | pbxproj |
 | 테스트 타깃 | 없음 (앱 + XPC helper 타깃만 존재) | pbxproj `productType` |
 | Scheme | `*.xcscheme`이 `.gitignore`에 포함되어 저장소에 없음 | `.gitignore` |
 | 라이선스 | GPL-3.0 (`LICENSE`), `THIRD_PARTY_LICENSES` 존재. 둘 다 수정하지 않음 | 저장소 루트 |
-| 자동 업데이트 | Sparkle, `SUFeedURL`이 `boringNotch/Info.plist`에 설정됨 | `Info.plist:14` |
+| 자동 업데이트 | 원본은 Sparkle + 원본 appcast. fork에서는 비활성화 (§6-3) | `Info.plist`, `boringNotchApp.swift` |
 | CLAUDE.md / AGENTS.md | 없음 | 저장소 루트 |
 | `codexbar` | **미설치** (PATH, `/Applications`, `~/Applications`, Homebrew 모두 없음) | `which`, `ls`, `brew list` |
 | `codex` CLI | 0.169.0 설치됨 (`review`, `exec` 하위 명령 있음) | `codex --version` |
@@ -139,7 +139,7 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 
 1. **[차단] Xcode 빌드 불가**: `sudo xcodebuild -runFirstLaunch`가 필요하다. 해결 전에는 upstream 수정 부분의 컴파일과 기존 기능 회귀를 확인할 수 없다.
 2. **CodexBar 미설치**: 실제 JSON 스키마, 오류 형태, `--provider all` 형태, Gemini의 창 구조, Claude 모델 라벨 키를 확인하지 못했다. Phase 2 시작 조건이다.
-3. **Sparkle 자동 업데이트**: 같은 bundle ID와 `SUFeedURL`을 유지하므로, 업데이트하면 커스텀 빌드가 원본으로 덮어쓰일 수 있다. bundle ID, 피드, 자동 확인 설정 변경은 사용자 승인이 필요해서 손대지 않았다.
+3. **Sparkle 자동 업데이트 — 해결 (2026-12-05, 사용자 승인 A안)**: 원본 appcast로 업데이트하면 fork가 원본 앱으로 교체되므로 앱 내 업데이트를 껐다. `SPUStandardUpdaterController(startingUpdater: false)`라서 `canCheckForUpdates`가 false로 유지되고, "Check for Updates…"는 비활성화되며 자동 확인 주기도 실행되지 않는다 (Sparkle 2.x `SPUUpdater.startUpdater:` 소스로 확인). `SUFeedURL`은 제거하고 `SUEnableAutomaticChecks = false`를 추가했다. 원본 변경은 `git fetch upstream`으로 가져온다. Bundle ID도 바꿔서 원본 앱과 설정이 섞이지 않는다. 대신 기존 설정은 초기화되고, Accessibility·캘린더 권한을 다시 허용해야 한다. `.github/workflows/release.yml`, `manual_build.yml`에는 원본 ID가 남아 있지만 fork에서는 사용하지 않는다.
 4. **탭 표시 변경**: AI가 켜져 있으면 Shelf가 비활성이거나 `alwaysShowTabs`가 꺼져 있어도 탭이 보인다. 의도된 동작이지만 기존 사용자 경험과 다르다.
 5. **키보드 접근**: 노치 창(`BoringNotchSkyLightWindow`)이 key window가 될 수 있는지 확인하지 않았다. 버튼은 표준 `Button`이라 VoiceOver로는 접근할 수 있다.
 6. **현지화**: 새 문자열은 `Localizable.xcstrings`에 추가하지 않았다 (Xcode 빌드 시 자동 추출 대상).
