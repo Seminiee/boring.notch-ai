@@ -1,0 +1,191 @@
+//
+//  CodexBarUsageParser.swift
+//  boringNotch – AI Control Center
+//
+//  Converts `codexbar usage --format json` output into `UsageSnapshot`s.
+//
+//  SCHEMA STATUS (2026-12-05): derived from the public sample in CodexBar `docs/cli.md`
+//  (`usage.primary/secondary/tertiary` with `usedPercent` 0–100, `windowMinutes`, `resetsAt`
+//  ISO-8601). It has NOT been validated against a locally installed CodexBar build yet –
+//  see docs/IMPLEMENTATION_PLAN.md. Undocumented parts (error payload shape, multi-provider
+//  array form, `rateWindowLabels`) are parsed defensively and must be re-checked in Phase 2.
+//
+
+import Foundation
+
+enum CodexBarParseResult: Equatable, Sendable {
+    case snapshot(UsageSnapshot)
+    case failure(AIProvider, QuotaFetchError)
+
+    var provider: AIProvider {
+        switch self {
+        case .snapshot(let snapshot): return snapshot.provider
+        case .failure(let provider, _): return provider
+        }
+    }
+}
+
+enum CodexBarUsageParser {
+    /// Parses the CLI's stdout. Accepts either a single provider object or an array of them.
+    /// Entries for providers this module does not know are skipped.
+    /// Throws `QuotaFetchError.invalidResponse` when the payload is not JSON of the expected shape.
+    static func parse(_ data: Data, now: Date = Date()) throws -> [CodexBarParseResult] {
+        let root: Any
+        do {
+            root = try JSONSerialization.jsonObject(with: data, options: [])
+        } catch {
+            throw QuotaFetchError.invalidResponse("Output is not valid JSON")
+        }
+
+        let entries: [[String: Any]]
+        if let object = root as? [String: Any] {
+            entries = [object]
+        } else if let array = root as? [Any] {
+            entries = array.compactMap { $0 as? [String: Any] }
+            if entries.count != array.count {
+                throw QuotaFetchError.invalidResponse("Unexpected element in provider array")
+            }
+        } else {
+            throw QuotaFetchError.invalidResponse("Unexpected top-level JSON type")
+        }
+
+        return try entries.compactMap { try parseEntry($0, now: now) }
+    }
+
+    // MARK: - Entry
+
+    private static func parseEntry(_ entry: [String: Any], now: Date) throws -> CodexBarParseResult? {
+        guard let providerID = entry["provider"] as? String else {
+            throw QuotaFetchError.invalidResponse("Missing provider")
+        }
+        guard let provider = AIProvider(rawValue: providerID.lowercased()) else {
+            return nil
+        }
+
+        if let error = entry["error"], !(error is NSNull) {
+            return .failure(provider, classifyError(error))
+        }
+
+        guard let usage = entry["usage"] as? [String: Any] else {
+            return .failure(provider, .invalidResponse("Missing usage object"))
+        }
+
+        let labels = usage["rateWindowLabels"] as? [String: Any] ?? [:]
+        var windows: [QuotaWindow] = []
+        for key in ["primary", "secondary", "tertiary"] {
+            guard let raw = usage[key] as? [String: Any] else { continue }
+            windows.append(parseWindow(id: key, raw: raw, labelOverride: labels[key] as? String))
+        }
+
+        let identity = usage["identity"] as? [String: Any]
+        let plan = (identity?["loginMethod"] as? String) ?? (usage["loginMethod"] as? String)
+
+        let fetchedAt = (usage["updatedAt"] as? String).flatMap(parseDate) ?? now
+
+        let snapshot = UsageSnapshot(
+            provider: provider,
+            // Intentionally NOT using accountEmail / accountOrganization: identifying data stays out of the UI and logs.
+            accountLabel: nil,
+            planLabel: plan.map(formatPlan),
+            source: entry["source"] as? String,
+            fetchedAt: fetchedAt,
+            windows: windows,
+            isFixture: false
+        )
+        return .snapshot(snapshot)
+    }
+
+    // MARK: - Window
+
+    static func parseWindow(id: String, raw: [String: Any], labelOverride: String?) -> QuotaWindow {
+        let minutes = intValue(raw["windowMinutes"])
+        let remaining = doubleValue(raw["usedPercent"]).flatMap(remainingFraction(fromUsedPercent:))
+        let resetAt = (raw["resetsAt"] as? String).flatMap(parseDate)
+        let label = labelOverride.flatMap { $0.isEmpty ? nil : $0 } ?? defaultLabel(id: id, minutes: minutes)
+        return QuotaWindow(
+            id: id,
+            label: label,
+            remainingFraction: remaining,
+            resetAt: resetAt,
+            durationSeconds: minutes.map { $0 * 60 },
+            modelLabel: labelOverride
+        )
+    }
+
+    /// `usedPercent` is documented as 0–100. Anything else (NaN, negative, >100) is treated as unknown (N/A).
+    static func remainingFraction(fromUsedPercent used: Double) -> Double? {
+        guard used.isFinite, used >= 0, used <= 100 else { return nil }
+        return (100 - used) / 100
+    }
+
+    static func defaultLabel(id: String, minutes: Int?) -> String {
+        switch minutes {
+        case 300?: return "Session"
+        case 10080?: return "Weekly"
+        case 1440?: return "Daily"
+        case let m? where m > 0 && m % 1440 == 0: return "\(m / 1440)d window"
+        case let m? where m > 0 && m % 60 == 0: return "\(m / 60)h window"
+        case let m? where m > 0: return "\(m)m window"
+        default:
+            switch id {
+            case "primary": return "Primary"
+            case "secondary": return "Secondary"
+            default: return "Additional"
+            }
+        }
+    }
+
+    private static func formatPlan(_ raw: String) -> String {
+        guard let first = raw.first else { return raw }
+        return first.uppercased() + raw.dropFirst()
+    }
+
+    // MARK: - Errors
+
+    /// The `usage` error payload shape is not documented. Accept a string or an object with
+    /// `message`/`kind`/`code`, and classify conservatively.
+    static func classifyError(_ error: Any) -> QuotaFetchError {
+        var parts: [String] = []
+        if let text = error as? String {
+            parts.append(text)
+        } else if let object = error as? [String: Any] {
+            for key in ["kind", "code", "type", "message"] {
+                if let value = object[key] as? String { parts.append(value) }
+            }
+        }
+        let message = parts.first { !$0.isEmpty } ?? "Unknown provider error"
+        let haystack = parts.joined(separator: " ").lowercased()
+        let authHints = ["auth", "login", "log in", "sign in", "signin", "credential", "unauthorized", "401", "expired"]
+        if authHints.contains(where: haystack.contains) {
+            return .authRequired(message)
+        }
+        if haystack.contains("unsupported") || haystack.contains("not supported") {
+            return .unsupported(message)
+        }
+        return .providerFailure(message)
+    }
+
+    // MARK: - Primitive helpers
+
+    static func parseDate(_ string: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: string) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: string)
+    }
+
+    private static func doubleValue(_ any: Any?) -> Double? {
+        guard let number = any as? NSNumber else { return nil }
+        // Reject booleans that JSONSerialization also bridges to NSNumber.
+        if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+        return number.doubleValue
+    }
+
+    private static func intValue(_ any: Any?) -> Int? {
+        guard let value = doubleValue(any), value.isFinite, value.rounded() == value,
+              value >= 0, value <= Double(Int32.max) else { return nil }
+        return Int(value)
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "provider": "gemini",
+  "source": "api",
+  "usage": {
+    "primary": { "usedPercent": 100, "windowMinutes": 1440, "resetsAt": "2026-12-06T00:00:00Z" },
+    "secondary": { "usedPercent": 0, "windowMinutes": 60 },
+    "tertiary": { "usedPercent": 80, "windowMinutes": 300, "resetsAt": "not-a-date" },
+    "updatedAt": "2026-12-05T08:18:00Z"
+  }
+}

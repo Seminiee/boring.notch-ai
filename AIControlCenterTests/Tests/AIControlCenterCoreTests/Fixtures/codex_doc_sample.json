@@ -1,0 +1,19 @@
+{
+  "provider": "codex",
+  "version": "0.0.0-fixture",
+  "source": "oauth",
+  "status": { "indicator": "none", "description": "Operational", "updatedAt": "2026-12-05T08:00:00Z", "url": "https://status.example.invalid" },
+  "usage": {
+    "primary": { "usedPercent": 28, "windowMinutes": 300, "resetsAt": "2026-12-05T10:32:00Z" },
+    "secondary": { "usedPercent": 59, "windowMinutes": 10080, "resetsAt": "2026-12-06T08:00:00.500Z" },
+    "tertiary": null,
+    "updatedAt": "2026-12-05T08:18:00Z",
+    "identity": { "providerID": "codex", "accountEmail": "redacted@example.invalid", "accountOrganization": null, "loginMethod": "plus" },
+    "accountEmail": "redacted@example.invalid",
+    "accountOrganization": null,
+    "loginMethod": "plus"
+  },
+  "pace": null,
+  "credits": { "remaining": 112.4, "updatedAt": "2026-12-05T08:18:00Z" },
+  "antigravityPlanInfo": null
+}

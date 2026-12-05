@@ -1,0 +1,10 @@
+{
+  "provider": "codex",
+  "source": "cli",
+  "usage": {
+    "primary": { "usedPercent": 140, "windowMinutes": 300 },
+    "secondary": { "usedPercent": -3, "windowMinutes": 10080 },
+    "tertiary": { "usedPercent": true },
+    "updatedAt": "2026-12-05T08:18:00Z"
+  }
+}
