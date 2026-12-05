@@ -1,3 +1,12 @@
+> [!IMPORTANT]
+> **This is an unofficial fork of [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch).**
+> It is not affiliated with or endorsed by TheBoredTeam. All credit for boring.notch goes to its original authors.
+>
+> **Changes in this fork (since 2026-12-05):** adds an *AI Control Center* tab to the open notch that shows
+> Codex / Claude / Gemini usage limits (via the [CodexBar](https://github.com/steipete/CodexBar) CLI; currently
+> sample data only). New code lives in `boringNotch/AIControlCenter/`; see `docs/IMPLEMENTATION_PLAN.md`.
+> Licensed under GPL-3.0 like the original. Please report bugs in this fork here, not upstream.
+
 <h1 align="center">
   <br>
   <a href="http://theboring.name"><img src="https://framerusercontent.com/images/RFK4vs0kn8pRMuOO58JeyoemXA.png?scale-down-to=256" alt="Boring Notch" width="150"></a>

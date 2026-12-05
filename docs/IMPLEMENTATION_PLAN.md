@@ -1,0 +1,153 @@
+# AI Control Center — Implementation Plan
+
+- 기준: `REQUIREMENTS.md` v0.1, `INITIAL_PROMPT.md`
+- 작성일: 2026-12-05
+- 기준 커밋: `b7611bbf32c627a3427408fc142486900d71a23f` (`main`, origin = `git@github.com:TheBoredTeam/boring.notch.git`)
+- 범위: Phase 0(조사·기준선)과 Phase 1(fixture 기반 AI UI). Phase 2(실제 CodexBar 연동)는 검토 통과 후 진행.
+
+## 1. 환경 및 기준선 (Phase 0)
+
+| 항목 | 확인 결과 | 근거 |
+|---|---|---|
+| macOS | 27.2.1 (26B131), arm64 | `sw_vers` |
+| Xcode | 27.2 (27B52) | `xcodebuild -version` |
+| Swift | 6.4.2 | `swift --version` |
+| 앱 배포 대상 | macOS 14.0, Swift 5 모드, `SWIFT_STRICT_CONCURRENCY = targeted` | `boringNotch.xcodeproj/project.pbxproj` |
+| Bundle ID | `theboringteam.boringnotch` (변경 안 함) | pbxproj |
+| 프로젝트 구조 | `objectVersion = 70`, `PBXFileSystemSynchronizedRootGroup` → `boringNotch/` 아래 신규 파일은 pbxproj 수정 없이 앱 타깃에 포함 | pbxproj |
+| 테스트 타깃 | 없음 (앱 + XPC helper 타깃만 존재) | pbxproj `productType` |
+| Scheme | `*.xcscheme`이 `.gitignore`에 포함되어 저장소에 없음 | `.gitignore` |
+| 라이선스 | GPL-3.0 (`LICENSE`), `THIRD_PARTY_LICENSES` 존재. 둘 다 수정하지 않음 | 저장소 루트 |
+| 자동 업데이트 | Sparkle, `SUFeedURL`이 `boringNotch/Info.plist`에 설정됨 | `Info.plist:14` |
+| CLAUDE.md / AGENTS.md | 없음 | 저장소 루트 |
+| `codexbar` | **미설치** (PATH, `/Applications`, `~/Applications`, Homebrew 모두 없음) | `which`, `ls`, `brew list` |
+| `codex` CLI | 0.169.0 설치됨 (`review`, `exec` 하위 명령 있음) | `codex --version` |
+
+### 원본 빌드 기준선 — **실패 (환경 문제)**
+
+```
+xcodebuild -list -project boringNotch.xcodeproj
+→ Failed to load plug-in com.apple.dt.IDESimulatorFoundation:
+  Library not loaded: /Library/Developer/PrivateFrameworks/DVTDownloads.framework/...
+→ "Ensure your system frameworks are up-to-date by running 'xcodebuild -runFirstLaunch'"
+```
+
+- 원인: Xcode 최초 실행 구성 요소가 설치되지 않음. 코드 문제가 아님.
+- 해결하려면 `sudo xcodebuild -runFirstLaunch` (또는 Xcode.app을 한 번 실행)가 필요. 시스템 변경이고 관리자 권한이 필요하므로 **실행하지 않았고 사용자 조치로 남김**.
+- 그래서 원본 앱의 빌드/실행 기준선과 기존 기능 회귀 검사는 **아직 없음**.
+- 대체 검증 (부분적):
+  - `swift test`로 AI 코어 테스트 실행 (§5).
+  - AI 앱 레이어 신규 파일을 원본과 같은 Defaults 리비전(`8192b09`)에 연결한 임시 SwiftPM 패키지로 타입체크하고 `ImageRenderer`로 PNG 렌더링. 경고 0건.
+  - **수정한 upstream 파일 6개는 컴파일 검증하지 못함.** (전체 앱이 Xcode 빌드를 거쳐야 함)
+
+## 2. 실제 소스 조사 결과
+
+| 관심사 | 위치 (파일:심볼) | 메모 |
+|---|---|---|
+| 페이지 열거형 | `boringNotch/enums/generic.swift` `NotchViews { home, shelf }` | AI는 `.ai` 케이스로 추가 |
+| 탭 목록·UI | `boringNotch/components/Tabs/TabSelectionView.swift` 전역 `tabs`, `TabSelectionView` | 아이콘 Capsule 탭, `matchedGeometryEffect` |
+| 탭 표시 조건 | `boringNotch/components/Notch/BoringHeader.swift` `(!tvm.isEmpty \|\| coordinator.alwaysShowTabs) && Defaults[.boringShelf]` | 원본은 Shelf가 꺼지면 탭 전체가 숨겨짐 |
+| 페이지 전환 | `boringNotch/ContentView.swift` `NotchLayout()` 안의 `switch coordinator.currentView` | 유일한 `NotchViews` switch |
+| 현재 페이지 상태 | `boringNotch/BoringViewCoordinator.swift` `@Published currentView` (싱글턴, `@MainActor`) | |
+| 노치 열기/닫기 | `boringNotch/models/BoringViewModel.swift` `open()`, `close()` | `close()`에서 `openLastTabByDefault`가 꺼져 있으면 `.home`으로 복귀, Shelf에 항목이 있으면 `.shelf` |
+| 드래그 시 Shelf 강제 전환 | `ContentView.onChange(vm.anyDropZoneTargeting)`, `boringNotchApp.swift` `handleDragEntersNotchRegion` | AI 탭이 이 흐름을 방해하지 않음 |
+| 크기 | `boringNotch/sizing/matters.swift` `openNotchSize = 640×190` (고정), `getClosedNotchSize()`는 `auxiliaryTopLeft/RightArea`, `safeAreaInsets` 사용 | 열린 노치 콘텐츠 영역은 약 616×130pt |
+| 축소 노치 우선순위 | `ContentView.NotchLayout()`의 if 체인: hello → 배터리 알림 → inline HUD → 음악 Live Activity → 얼굴 → (open) 헤더 → 빈 영역 | Phase 3에서 이 체인의 맨 끝에만 끼워 넣어야 함 |
+| HUD | `BoringViewCoordinator.toggleSneakPeek`, `sneakPeek`, `OpenNotchHUD`, `InlineHUD` | 수정 없음 |
+| 설정 저장 | `Defaults` 패키지 (`boringNotch/models/Constants.swift` `extension Defaults.Keys`) + 일부 `@AppStorage` | AI 키도 `Defaults` 사용 |
+| 설정 UI | `boringNotch/components/Settings/SettingsView.swift` 문자열 기반 `selectedTab` + `NavigationLink(value:)` | `SettingsWindowController.shared.showWindow()` |
+| 앱 생명주기 | `boringNotch/boringNotchApp.swift` `AppDelegate.applicationDidFinishLaunching`, `applicationWillTerminate` | |
+| 테스트 진입점 | 없음 | §5 참조 |
+
+## 3. CodexBar 연동 검증 상태
+
+- 확인한 문서 (2026-12-05, main 브랜치, 커밋 SHA는 페이지에 표시되지 않음): `docs/cli.md`, `Sources/CodexBarCLI/CLIHelp.swift`, `docs/providers.md`.
+- **설치된 버전 없음.** `--help` 출력과 실제 JSON은 확인하지 못함. 아래 내용은 모두 문서 기준.
+
+| 항목 | 문서 내용 | 구현 반영 |
+|---|---|---|
+| 실행 파일 | `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI`, 심볼릭 링크 `codexbar` (`/usr/local/bin`, `/opt/homebrew/bin`) | Phase 2: 사용자가 지정하거나 검증한 절대 경로만 사용. PATH 검색 안 함 |
+| 명령 | `codexbar usage --provider <id> --format json [--source auto\|web\|cli\|oauth\|api]` | Phase 2 |
+| JSON | 단일 provider면 최상위 객체. `usage.primary/secondary/tertiary` = `{usedPercent (0–100), windowMinutes, resetsAt (ISO-8601)}`, `usage.updatedAt`, `usage.identity{accountEmail, loginMethod…}`, `source`, `rateWindowLabels`(선택) | `CodexBarUsageParser`가 이 형태를 처리. `remaining = (100 − usedPercent)/100` |
+| `--provider all` 출력 | 배열인지 **문서에 없음** | 파서가 객체와 배열을 모두 허용 (미검증) |
+| 오류 JSON | 형태 **문서에 없음** (`--json-only`이면 오류도 JSON) | 문자열 또는 `{kind/code/message}`를 허용하고 보수적으로 분류 (미검증) |
+| 종료 코드 | 0 성공, 1 인자·예상치 못한 오류, 2 provider 실행 파일 없음, 3 파싱 오류, 4 타임아웃. 인증 만료 전용 코드는 없음 | Phase 2 매핑 예정 |
+| Codex | primary = 세션(300분), secondary = 주간(10080분). OAuth → CLI RPC 순서. 웹 대시보드는 opt-in | "Session/Weekly"로 표시. ChatGPT 모델별 한도로 표기하지 않음 |
+| Claude | 세션(5h), 주간, 모델별 창(문서 예시에는 "Sonnet"). OAuth → CLI PTY → Web | 세 번째 창의 라벨은 `rateWindowLabels`가 있으면 그것을 쓰고, 없으면 기간 기반 라벨 |
+| Gemini | 기본: Gemini CLI OAuth 쿼터(`retrieveUserQuota`). opt-in: 웹 5시간·주간 한도(쿠키) | 모델별 창 구조는 **문서에 없음**. fixture는 "Model A/B"로 일반화 |
+| Keychain/쿠키 | `CODEXBAR_DISABLE_KEYCHAIN_ACCESS=1`, `cookie refresh --allow-keychain-prompt`, 거부 후 6시간 쿨다운 | Phase 2: 자동 갱신이 프롬프트를 반복 띄우지 않도록 기본값은 프롬프트 없는 경로. 사용자 동의 필요 |
+
+**요구사항과의 차이점:** REQUIREMENTS §5.1의 `remainingFraction`은 CLI에서 직접 오지 않고 `usedPercent`에서 계산한다. 단위(0–100)는 문서 예시(28 → "72% left")로 확인했지만 실제 출력으로는 아직 확인하지 못했다.
+
+## 4. 설계
+
+### 모듈 배치
+
+```
+boringNotch/AIControlCenter/
+  Core/                         # Foundation + Combine만 사용 → SwiftPM으로 테스트
+    UsageModels.swift           # AIProvider, QuotaWindow, UsageSnapshot, QuotaFetchError, ProviderStatus, ProviderUsageState
+    CodexBarUsageParser.swift   # 문서 기반 JSON → UsageSnapshot (Phase 2 어댑터가 사용)
+    QuotaProvider.swift         # QuotaProvider 프로토콜, FixtureQuotaProvider, FixtureScenario
+    AIUsageManager.swift        # @MainActor ObservableObject: 동시 조회, 중복 합치기, 세대 토큰, 자동 갱신
+    UsageFormatting.swift       # %, 경고 기준, 카운트다운, VoiceOver 문구
+  AIControlCenterSettings.swift # Defaults 키, AIControlCenterController(설정 → 매니저), SettingsRouter
+  Views/AITheme.swift, AIUsageView.swift, AIProviderCard.swift
+  Settings/AISettingsView.swift
+AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControlCenterCore → ../../boringNotch/AIControlCenter/Core 심볼릭 링크)
+```
+
+### upstream 변경 (6개 파일, +35/−2)
+
+| 파일 | 변경 |
+|---|---|
+| `enums/generic.swift` | `NotchViews.ai` 추가 |
+| `components/Tabs/TabSelectionView.swift` | `aiTab`, `visibleTabs` (Shelf가 꺼져 있으면 Shelf 탭 제외, AI가 켜져 있으면 AI 탭 추가). `import Defaults` |
+| `components/Notch/BoringHeader.swift` | 탭 표시 조건에 `\|\| Defaults[.aiControlCenterEnabled]` 추가 |
+| `ContentView.swift` | `case .ai`: 활성화 상태면 `AIUsageView`, 아니면 Home으로 대체 |
+| `components/Settings/SettingsView.swift` | 사이드바 "AI" 항목, `case "AI"`, `SettingsRouter` 구독 (노치의 ⚙ 버튼이 AI 설정 탭을 엶) |
+| `boringNotchApp.swift` | 실행 시 `AIControlCenterController.shared.start()`, 종료 시 `stop()` |
+
+### 설계 근거
+
+- **가로 3열 카드**: 열린 노치 높이가 190pt로 고정이고 다른 모든 페이지가 이 크기를 공유한다. 명세 개념도처럼 세로로 쌓으면 넘치고, `openNotchSize`를 바꾸면 기존 페이지와 애니메이션에 회귀가 생긴다. 창 3개짜리 최악의 경우를 592×132pt에서 렌더링해 확인했다. 카드당 최대 3개 창을 표시하고 나머지는 "+N more"로 표시한다.
+- **상태 모델**: 마지막 성공 스냅샷과 마지막 오류를 따로 저장한다. 둘 다 있으면 `stale`(값 + "Stale · 시각"), 스냅샷 없이 오류만 있으면 오류 종류별 안내를 표시한다. 실패해도 값을 만들어 내지 않는다.
+- **경쟁 방지**: 데이터 소스나 provider 집합이 바뀌면 세대(generation)가 증가하고, 이전 세대의 늦은 결과는 버린다. 소스가 바뀌면 캐시를 비운다 (다른 소스·계정의 값을 보여주지 않음).
+- **중복 갱신**: 진행 중인 `refresh()`가 있으면 같은 Task를 반환한다.
+- **표시 규칙**: %는 내림 (19.9% → 19%, 남은 양을 과대 표시하지 않음). 20% 미만이면 빨간색 + ⚠ 아이콘 + VoiceOver "low". 미조회(nil)는 점선 트랙과 "N/A"로 표시해 0%(빈 실선 트랙, 빨간 "0%")와 구분한다. reset 시각이 지나면 "due"로 표시하고 100%로 가정하지 않는다.
+- **fixture 표시**: fixture 소스일 때는 상단에 노란 "SAMPLE DATA" 배지를 항상 표시한다. Phase 1에서 선택할 수 있는 데이터 소스는 fixture 하나뿐이다.
+- **기본값**: `aiControlCenterEnabled = true`. 개인 포크에서 바로 보이도록 한 선택이다. 부작용: AI가 켜져 있으면 `alwaysShowTabs`가 꺼져 있거나 Shelf가 비활성이어도 탭 바가 보인다. 갱신 주기 기본값 15분(5/10/15/30).
+- **보안**: 파서는 `accountEmail`/`accountOrganization`을 모델에 넣지 않는다 (테스트로 확인). Phase 1에는 프로세스 실행과 네트워크 접근이 없고, 디스크 쓰기는 `Defaults`(UserDefaults) 설정 값뿐이다.
+
+## 5. 테스트 계획과 현재 결과
+
+| 범위 | 방법 | 상태 |
+|---|---|---|
+| 파서: 0/18/20/72/100%, nil, 범위 밖 값·NaN·bool, 여러 창, 서로 다른 reset 시각, 잘못된 timestamp, 잘린 JSON, usage 누락, 배열 + 부분 오류, 알 수 없는 provider | `AIControlCenterTests` XCTest | ✅ 10 tests |
+| 포맷: %, 내림, 경고 기준, 카운트다운, 접근성 문구 | XCTest | ✅ 5 tests |
+| 매니저: 전체 성공, provider별 독립 실패, stale 유지, 중복 갱신 합치기, 소스 변경 중 늦은 응답 폐기, provider 비활성화, provider 불일치 거부, shutdown, 자동 갱신 시작·중지, fixture 시나리오 | XCTest | ✅ 10 tests |
+| 앱 레이어 컴파일 | 임시 SwiftPM + Defaults `8192b09`, `-strict-concurrency=targeted` | ✅ 경고 0 (upstream 6개 파일은 미검증) |
+| 시각 확인 | `ImageRenderer` PNG (normal / mixed / edge, 592×132pt) | ✅ 레이아웃 확인 (실제 노치 아님) |
+| 전체 Xcode 빌드 | `xcodebuild -scheme boringNotch build` | ❌ 환경 문제로 미실행 |
+| 기존 기능 회귀 (음악, 캘린더, Shelf 드롭, HUD, 설정, 열기/닫기) | 실제 Mac에서 수동 확인 | ❌ 미실행 — 사용자 테스트 항목 |
+| 실제 노치 잘림, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 수동 | ❌ 미실행 |
+| CLI 미설치/종료 실패/타임아웃/인증 만료 | Phase 2 (프로세스 러너 + fixture stdout/stderr) | 대기 |
+
+실행 명령: `cd AIControlCenterTests && swift test`
+
+## 6. 위험과 미확인 사항
+
+1. **[차단] Xcode 빌드 불가**: `sudo xcodebuild -runFirstLaunch`가 필요하다. 해결 전에는 upstream 수정 부분의 컴파일과 기존 기능 회귀를 확인할 수 없다.
+2. **CodexBar 미설치**: 실제 JSON 스키마, 오류 형태, `--provider all` 형태, Gemini의 창 구조, Claude 모델 라벨 키를 확인하지 못했다. Phase 2 시작 조건이다.
+3. **Sparkle 자동 업데이트**: 같은 bundle ID와 `SUFeedURL`을 유지하므로, 업데이트하면 커스텀 빌드가 원본으로 덮어쓰일 수 있다. bundle ID, 피드, 자동 확인 설정 변경은 사용자 승인이 필요해서 손대지 않았다.
+4. **탭 표시 변경**: AI가 켜져 있으면 Shelf가 비활성이거나 `alwaysShowTabs`가 꺼져 있어도 탭이 보인다. 의도된 동작이지만 기존 사용자 경험과 다르다.
+5. **키보드 접근**: 노치 창(`BoringNotchSkyLightWindow`)이 key window가 될 수 있는지 확인하지 않았다. 버튼은 표준 `Button`이라 VoiceOver로는 접근할 수 있다.
+6. **현지화**: 새 문자열은 `Localizable.xcstrings`에 추가하지 않았다 (Xcode 빌드 시 자동 추출 대상).
+7. **배포/라이선스**: GPL-3.0 파생물이다. 배포하려면 소스 제공 의무와 코드 서명을 따로 검토해야 한다.
+
+## 7. 다음 단계 (Phase 2, 검토 통과 후)
+
+- `CodexBarClient: QuotaProvider`: 비동기 `Process`, 인자 배열, 절대 경로 설정, 30초 타임아웃, 취소 시 terminate, stdout/stderr 크기 제한(예: 1 MiB), 종료 코드 매핑, 제한된 backoff, 인증 프롬프트를 반복 띄우지 않는 정책.
+- 설정: 실행 파일 경로(사용자 지정 + 검증된 기본 후보 표시만), 데이터 소스 = CodexBar.
+- sleep/wake 시 일시 중지·재개, identity 변경 감지 (식별자는 저장하지 않고 해시만 비교).
+- 실제 출력을 비식별화해서 fixture에 추가하고, 동일 시점의 CodexBar 텍스트 출력과 비교.
