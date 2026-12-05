@@ -1,6 +1,6 @@
 # Review Handoff — Phase 0–1
 
-> 상태: **검토 대기 (NOT PASSED)**. 독립 리뷰가 실행되지 않았고 전체 Xcode 빌드도 실행하지 못했다. Phase 2 진행 금지.
+> 상태: **검토 대기 (NOT PASSED)**. Xcode 빌드는 성공했지만 독립 리뷰와 수동 회귀 테스트가 아직이다. Phase 2 진행 금지.
 
 ## 1. 기준
 
@@ -46,6 +46,9 @@ Test Suite 'All tests'                Executed 25 tests, with 0 failures (0 unex
 
 $ swift build -Xswiftc -strict-concurrency=complete   # Core
 (경고/오류 0)
+
+$ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Debug -destination 'platform=macOS' build
+** BUILD SUCCEEDED **   # 원본 b7611bb도 성공. 고유 경고 23종이 원본과 동일
 ```
 
 - 앱 레이어(`boringNotch/AIControlCenter/**` 전체)는 임시 SwiftPM 패키지(Defaults rev `8192b09`, Swift 5 모드, `-strict-concurrency=targeted`, `SettingsWindowController` 스텁)에서 컴파일했다. 경고 0.
@@ -55,10 +58,8 @@ $ swift build -Xswiftc -strict-concurrency=complete   # Core
 
 | 항목 | 이유 |
 |---|---|
-| `xcodebuild` 전체 빌드 | Xcode 플러그인 로드 실패 (`DVTDownloads.framework` 없음). `sudo xcodebuild -runFirstLaunch` 필요 — 사용자 조치 |
-| upstream 6개 파일 컴파일 | 위와 같은 이유 |
-| 기존 기능 회귀 (음악, 캘린더, Shelf 드래그앤드롭, HUD, 설정, 노치 열기/닫기) | 앱을 빌드할 수 없음 |
-| 실제 노치 geometry, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 앱을 빌드할 수 없음 |
+| 기존 기능 회귀 (음악, 캘린더, Shelf 드래그앤드롭, HUD, 설정, 노치 열기/닫기) | 실제 화면에서 수동 확인 필요 — 사용자 테스트 |
+| 실제 노치 geometry, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 실제 화면에서 수동 확인 필요 — 사용자 테스트 |
 | 실제 CodexBar 출력 비교 | CodexBar 미설치 |
 
 ## 5. 리뷰어에게 요청하는 중점 사항
@@ -84,7 +85,7 @@ codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOF
 
 ## 7. 미해결 문제
 
-- [차단] Xcode first-launch 구성 요소 미설치 → 빌드 기준선 없음.
+- [해결] Xcode 빌드 기준선 확보. 신규 폴더가 타깃에 빠져 있던 문제(pbxproj)를 수정함.
 - [Phase 2 차단] CodexBar 미설치 → 실제 스키마 미검증.
 - [해결] Sparkle 앱 내 업데이트 비활성화 + Bundle ID `com.seminiee.boringnotch.ai`로 변경 (사용자 승인). Xcode 빌드로는 아직 검증하지 못함.
 - [결정 필요] AI 기능 기본 활성화(`true`)와 그로 인한 탭 바 표시 변경을 유지할지.

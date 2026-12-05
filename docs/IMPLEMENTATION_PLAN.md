@@ -14,7 +14,7 @@
 | Swift | 6.4.2 | `swift --version` |
 | 앱 배포 대상 | macOS 14.0, Swift 5 모드, `SWIFT_STRICT_CONCURRENCY = targeted` | `boringNotch.xcodeproj/project.pbxproj` |
 | Bundle ID | 원본 `theboringteam.boringnotch` → fork에서 `com.seminiee.boringnotch.ai`로 변경 (XPC helper: `com.seminiee.boringnotch.ai.BoringNotchXPCHelper`), 표시 이름 "Boring Notch AI" | pbxproj, §6-3 |
-| 프로젝트 구조 | `objectVersion = 70`, `PBXFileSystemSynchronizedRootGroup` → `boringNotch/` 아래 신규 파일은 pbxproj 수정 없이 앱 타깃에 포함 | pbxproj |
+| 프로젝트 구조 | `objectVersion = 70`. `boringNotch/` 본체는 파일을 하나씩 등록하는 일반 `PBXGroup`이고, `private`·`BoringNotchXPCHelper`만 `PBXFileSystemSynchronizedRootGroup`. → `boringNotch/AIControlCenter`를 동기화 그룹으로 등록함 (최초 조사에서 잘못 판단했다가 Xcode 빌드 실패로 발견, §1 참조) | pbxproj |
 | 테스트 타깃 | 없음 (앱 + XPC helper 타깃만 존재) | pbxproj `productType` |
 | Scheme | `*.xcscheme`이 `.gitignore`에 포함되어 저장소에 없음 | `.gitignore` |
 | 라이선스 | GPL-3.0 (`LICENSE`), `THIRD_PARTY_LICENSES` 존재. 둘 다 수정하지 않음 | 저장소 루트 |
@@ -23,22 +23,24 @@
 | `codexbar` | **미설치** (PATH, `/Applications`, `~/Applications`, Homebrew 모두 없음) | `which`, `ls`, `brew list` |
 | `codex` CLI | 0.169.0 설치됨 (`review`, `exec` 하위 명령 있음) | `codex --version` |
 
-### 원본 빌드 기준선 — **실패 (환경 문제)**
+### 빌드 기준선 (2026-12-05)
+
+처음에는 Xcode 최초 실행 구성 요소(`DVTDownloads.framework`)가 없어 `xcodebuild`가 실패했다. 사용자가 `sudo xcodebuild -runFirstLaunch`를 실행한 뒤 아래 명령으로 빌드했다.
 
 ```
-xcodebuild -list -project boringNotch.xcodeproj
-→ Failed to load plug-in com.apple.dt.IDESimulatorFoundation:
-  Library not loaded: /Library/Developer/PrivateFrameworks/DVTDownloads.framework/...
-→ "Ensure your system frameworks are up-to-date by running 'xcodebuild -runFirstLaunch'"
+xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath <scratch> build
 ```
 
-- 원인: Xcode 최초 실행 구성 요소가 설치되지 않음. 코드 문제가 아님.
-- 해결하려면 `sudo xcodebuild -runFirstLaunch` (또는 Xcode.app을 한 번 실행)가 필요. 시스템 변경이고 관리자 권한이 필요하므로 **실행하지 않았고 사용자 조치로 남김**.
-- 그래서 원본 앱의 빌드/실행 기준선과 기존 기능 회귀 검사는 **아직 없음**.
-- 대체 검증 (부분적):
-  - `swift test`로 AI 코어 테스트 실행 (§5).
-  - AI 앱 레이어 신규 파일을 원본과 같은 Defaults 리비전(`8192b09`)에 연결한 임시 SwiftPM 패키지로 타입체크하고 `ImageRenderer`로 PNG 렌더링. 경고 0건.
-  - **수정한 upstream 파일 6개는 컴파일 검증하지 못함.** (전체 앱이 Xcode 빌드를 거쳐야 함)
+| 대상 | 결과 | 경고 (중복 제거 후) |
+|---|---|---|
+| 원본 `b7611bb` (별도 worktree) | ✅ BUILD SUCCEEDED (약 40초) | 23종 |
+| `feature/ai-control-center` 첫 시도 | ❌ `TabSelectionView.swift:30: type 'Defaults.Key<Value>' has no member 'aiControlCenterEnabled'` — 신규 파일이 타깃에 포함되지 않음 | — |
+| 동기화 그룹 등록 후 | ✅ BUILD SUCCEEDED, AI 파일 10개 컴파일 | 23종, 원본과 **완전히 동일** (새 경고 0) |
+
+빌드된 앱 확인: `CFBundleIdentifier = com.seminiee.boringnotch.ai`, `CFBundleDisplayName = Boring Notch AI`, `SUFeedURL` 없음, `SUEnableAutomaticChecks = false`, XPC helper `com.seminiee.boringnotch.ai.BoringNotchXPCHelper`, ad-hoc 서명. (`CFBundleName`은 `Info.plist`의 `$(PRODUCT_NAME)` 값인 "Boring Notch"가 그대로 남음 — 표시에는 영향 없음)
+
+기존 기능 회귀(음악, 캘린더, Shelf, HUD, 설정, 열기/닫기)와 실제 노치 화면 확인은 아직 수동 테스트가 필요하다.
 
 ## 2. 실제 소스 조사 결과
 
@@ -126,9 +128,9 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 | 파서: 0/18/20/72/100%, nil, 범위 밖 값·NaN·bool, 여러 창, 서로 다른 reset 시각, 잘못된 timestamp, 잘린 JSON, usage 누락, 배열 + 부분 오류, 알 수 없는 provider | `AIControlCenterTests` XCTest | ✅ 10 tests |
 | 포맷: %, 내림, 경고 기준, 카운트다운, 접근성 문구 | XCTest | ✅ 5 tests |
 | 매니저: 전체 성공, provider별 독립 실패, stale 유지, 중복 갱신 합치기, 소스 변경 중 늦은 응답 폐기, provider 비활성화, provider 불일치 거부, shutdown, 자동 갱신 시작·중지, fixture 시나리오 | XCTest | ✅ 10 tests |
-| 앱 레이어 컴파일 | 임시 SwiftPM + Defaults `8192b09`, `-strict-concurrency=targeted` | ✅ 경고 0 (upstream 6개 파일은 미검증) |
+| 앱 레이어 컴파일 | 임시 SwiftPM + Defaults `8192b09`, `-strict-concurrency=targeted` | ✅ 경고 0 |
 | 시각 확인 | `ImageRenderer` PNG (normal / mixed / edge, 592×132pt) | ✅ 레이아웃 확인 (실제 노치 아님) |
-| 전체 Xcode 빌드 | `xcodebuild -scheme boringNotch build` | ❌ 환경 문제로 미실행 |
+| 전체 Xcode 빌드 | `xcodebuild -scheme boringNotch build` | ✅ 성공, 경고가 원본과 동일 (§1) |
 | 기존 기능 회귀 (음악, 캘린더, Shelf 드롭, HUD, 설정, 열기/닫기) | 실제 Mac에서 수동 확인 | ❌ 미실행 — 사용자 테스트 항목 |
 | 실제 노치 잘림, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 수동 | ❌ 미실행 |
 | CLI 미설치/종료 실패/타임아웃/인증 만료 | Phase 2 (프로세스 러너 + fixture stdout/stderr) | 대기 |
@@ -137,7 +139,7 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 
 ## 6. 위험과 미확인 사항
 
-1. **[차단] Xcode 빌드 불가**: `sudo xcodebuild -runFirstLaunch`가 필요하다. 해결 전에는 upstream 수정 부분의 컴파일과 기존 기능 회귀를 확인할 수 없다.
+1. **[해결] Xcode 빌드**: 사용자가 `xcodebuild -runFirstLaunch`를 실행한 뒤 원본과 브랜치 모두 빌드에 성공했다. 기존 기능 회귀는 실제 Mac에서 수동 확인이 남아 있다.
 2. **CodexBar 미설치**: 실제 JSON 스키마, 오류 형태, `--provider all` 형태, Gemini의 창 구조, Claude 모델 라벨 키를 확인하지 못했다. Phase 2 시작 조건이다.
 3. **Sparkle 자동 업데이트 — 해결 (2026-12-05, 사용자 승인 A안)**: 원본 appcast로 업데이트하면 fork가 원본 앱으로 교체되므로 앱 내 업데이트를 껐다. `SPUStandardUpdaterController(startingUpdater: false)`라서 `canCheckForUpdates`가 false로 유지되고, "Check for Updates…"는 비활성화되며 자동 확인 주기도 실행되지 않는다 (Sparkle 2.x `SPUUpdater.startUpdater:` 소스로 확인). `SUFeedURL`은 제거하고 `SUEnableAutomaticChecks = false`를 추가했다. 원본 변경은 `git fetch upstream`으로 가져온다. Bundle ID도 바꿔서 원본 앱과 설정이 섞이지 않는다. 대신 기존 설정은 초기화되고, Accessibility·캘린더 권한을 다시 허용해야 한다. `.github/workflows/release.yml`, `manual_build.yml`에는 원본 ID가 남아 있지만 fork에서는 사용하지 않는다.
 4. **탭 표시 변경**: AI가 켜져 있으면 Shelf가 비활성이거나 `alwaysShowTabs`가 꺼져 있어도 탭이 보인다. 의도된 동작이지만 기존 사용자 경험과 다르다.
