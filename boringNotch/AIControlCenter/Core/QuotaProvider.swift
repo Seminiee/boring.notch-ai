@@ -19,7 +19,7 @@ protocol QuotaProvider: Sendable {
 enum FixtureScenario: String, CaseIterable, Sendable {
     /// All three providers return plausible values.
     case normal
-    /// Codex ok, Claude needs login, Gemini CLI missing – demonstrates partial failure.
+    /// Codex ok, Claude needs login, CodexBar missing for Antigravity – demonstrates partial failure.
     case mixedStates
     /// 0%, 100%, N/A and past reset times – demonstrates edge rendering.
     case edgeValues
@@ -55,7 +55,7 @@ struct FixtureQuotaProvider: QuotaProvider {
             switch provider {
             case .codex: return Self.normalSnapshot(for: .codex, now: date)
             case .claude: throw QuotaFetchError.authRequired("Fixture: sign-in required")
-            case .gemini: throw QuotaFetchError.cliNotInstalled
+            case .antigravity: throw QuotaFetchError.cliNotInstalled
             }
         case .edgeValues:
             return Self.edgeSnapshot(for: provider, now: date)
@@ -79,11 +79,12 @@ struct FixtureQuotaProvider: QuotaProvider {
                 QuotaWindow(id: "primary", label: "Session", remainingFraction: 0.18, resetAt: at(48), durationSeconds: 18_000),
                 QuotaWindow(id: "secondary", label: "Weekly", remainingFraction: 0.61, resetAt: at(60 * 24 * 2 + 90), durationSeconds: 604_800),
             ]
-        case .gemini:
+        case .antigravity:
+            // Labels mirror what CodexBar 0.85.0 reports for Antigravity; values are synthetic.
             plan = nil
             windows = [
-                QuotaWindow(id: "primary", label: "Model A", remainingFraction: 0.86, resetAt: at(202), modelLabel: "Model A"),
-                QuotaWindow(id: "secondary", label: "Model B", remainingFraction: 0.74, resetAt: at(202), modelLabel: "Model B"),
+                QuotaWindow(id: "primary", label: "Gemini Models", remainingFraction: 0.86, resetAt: at(60 * 24 * 6 + 202), durationSeconds: 604_800),
+                QuotaWindow(id: "extra-0", label: "Gemini weekly", remainingFraction: 0.74, resetAt: at(60 * 24 * 6 + 202), durationSeconds: 604_800),
             ]
         }
         return UsageSnapshot(provider: provider, planLabel: plan, source: "fixture", fetchedAt: now, windows: windows, isFixture: true)
@@ -103,7 +104,7 @@ struct FixtureQuotaProvider: QuotaProvider {
                 QuotaWindow(id: "secondary", label: "Weekly", remainingFraction: 0.199, resetAt: now.addingTimeInterval(86_400 * 6)),
                 QuotaWindow(id: "tertiary", label: "A very long model name that must truncate", remainingFraction: nil),
             ]
-        case .gemini:
+        case .antigravity:
             windows = []
         }
         return UsageSnapshot(provider: provider, source: "fixture", fetchedAt: now, windows: windows, isFixture: true)

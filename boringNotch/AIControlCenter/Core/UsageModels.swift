@@ -14,7 +14,8 @@ import Foundation
 enum AIProvider: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case codex
     case claude
-    case gemini
+    /// Google Antigravity. Replaces Gemini CLI, which Google shut down for consumers in June 2026.
+    case antigravity
 
     var id: String { rawValue }
 
@@ -22,7 +23,7 @@ enum AIProvider: String, CaseIterable, Codable, Hashable, Identifiable, Sendable
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude"
-        case .gemini: return "Gemini"
+        case .antigravity: return "Antigravity"
         }
     }
 }

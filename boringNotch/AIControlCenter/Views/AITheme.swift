@@ -23,7 +23,7 @@ enum AITheme {
         switch provider {
         case .codex: return Color(rgb: 0x34D399)
         case .claude: return Color(rgb: 0xD97757)
-        case .gemini: return Color(rgb: 0x818CF8)
+        case .antigravity: return Color(rgb: 0x818CF8)
         }
     }
 }

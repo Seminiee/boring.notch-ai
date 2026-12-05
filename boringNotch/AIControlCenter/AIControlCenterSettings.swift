@@ -39,7 +39,7 @@ extension Defaults.Keys {
     static let aiControlCenterEnabled = Key<Bool>("aiControlCenterEnabled", default: true)
     static let aiProviderCodexEnabled = Key<Bool>("aiProviderCodexEnabled", default: true)
     static let aiProviderClaudeEnabled = Key<Bool>("aiProviderClaudeEnabled", default: true)
-    static let aiProviderGeminiEnabled = Key<Bool>("aiProviderGeminiEnabled", default: true)
+    static let aiProviderAntigravityEnabled = Key<Bool>("aiProviderAntigravityEnabled", default: true)
     static let aiRefreshInterval = Key<AIRefreshInterval>("aiRefreshInterval", default: .fifteen)
     static let aiDataSource = Key<AIDataSource>("aiDataSource", default: .fixture)
     static let aiFixtureScenario = Key<FixtureScenario>("aiFixtureScenario", default: .normal)
@@ -50,7 +50,7 @@ extension AIProvider {
         switch self {
         case .codex: return .aiProviderCodexEnabled
         case .claude: return .aiProviderClaudeEnabled
-        case .gemini: return .aiProviderGeminiEnabled
+        case .antigravity: return .aiProviderAntigravityEnabled
         }
     }
 }
@@ -80,7 +80,7 @@ final class AIControlCenterController {
             .sink { [weak self] _ in Task { @MainActor in self?.applyEnabledState() } }
             .store(in: &cancellables)
 
-        Defaults.publisher(keys: .aiProviderCodexEnabled, .aiProviderClaudeEnabled, .aiProviderGeminiEnabled, options: [])
+        Defaults.publisher(keys: .aiProviderCodexEnabled, .aiProviderClaudeEnabled, .aiProviderAntigravityEnabled, options: [])
             .sink { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }

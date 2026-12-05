@@ -75,10 +75,10 @@ final class CodexBarUsageParserTests: XCTestCase {
 
     func testArrayWithPartialFailuresAndUnknownProvider() throws {
         let results = try CodexBarUsageParser.parse(fixture("unverified-multi_provider_array"))
-        XCTAssertEqual(results.map(\.provider), [.codex, .claude, .gemini], "unknown providers are skipped")
+        XCTAssertEqual(results.map(\.provider), [.codex, .claude, .antigravity], "unknown providers are skipped")
         guard case .snapshot = results[0] else { return XCTFail("codex should succeed") }
         guard case .failure(_, .authRequired) = results[1] else { return XCTFail("claude should need auth: \(results[1])") }
-        guard case .failure(_, .providerFailure(let msg)) = results[2] else { return XCTFail("gemini should fail: \(results[2])") }
+        guard case .failure(_, .providerFailure(let msg)) = results[2] else { return XCTFail("antigravity should fail: \(results[2])") }
         XCTAssertEqual(msg, "Quota endpoint returned 500")
     }
 
@@ -126,10 +126,12 @@ final class CodexBarUsageParserTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(snapshot.windows[0].remainingFraction), 0.18, accuracy: 1e-9)
     }
 
-    func testCB085GeminiNotLoggedInIsAuthRequired() throws {
-        let results = try CodexBarUsageParser.parse(fixture("cb085_gemini_not_logged_in"))
-        guard case .failure(.gemini, .authRequired(let message))? = results.first else { return XCTFail("\(results)") }
-        XCTAssertEqual(message, "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate.")
+    func testCB085GeminiEntryIsIgnoredButItsErrorShapeClassifiesAsAuth() throws {
+        // Gemini CLI was discontinued for consumers (June 2026), so `gemini` is not an AIProvider.
+        XCTAssertEqual(try CodexBarUsageParser.parse(fixture("cb085_gemini_not_logged_in")), [])
+        // The real 0.85.0 error object still serves as the reference for auth classification.
+        let error: [String: Any] = ["kind": "provider", "code": 1, "message": "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."]
+        XCTAssertEqual(CodexBarUsageParser.classifyError(error), .authRequired("Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."))
     }
 
     func testCB085ArgsErrorIsSurfaced() throws {
@@ -140,11 +142,9 @@ final class CodexBarUsageParserTests: XCTestCase {
     }
 
     func testCB085ExtraRateWindowsAreParsedWithoutSourceIds() throws {
-        // Antigravity is not an AIProvider yet; reuse its exact entry shape under a known provider id.
-        var text = String(decoding: try fixture("cb085_antigravity"), as: UTF8.self)
-        text = text.replacingOccurrences(of: "\"provider\": \"antigravity\"", with: "\"provider\": \"gemini\"")
-        let results = try CodexBarUsageParser.parse(Data(text.utf8))
+        let results = try CodexBarUsageParser.parse(fixture("cb085_antigravity"))
         guard case .snapshot(let snapshot)? = results.first else { return XCTFail("\(results)") }
+        XCTAssertEqual(snapshot.provider, .antigravity)
         XCTAssertEqual(snapshot.source, "cli")
         XCTAssertEqual(snapshot.windows.map(\.id), ["primary", "extra-0"])
         XCTAssertEqual(snapshot.windows.map(\.label), ["Gemini Models", "Gemini weekly"])

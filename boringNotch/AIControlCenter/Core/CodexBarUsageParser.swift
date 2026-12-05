@@ -5,7 +5,7 @@
 //  Converts `codexbar usage --format json` output into `UsageSnapshot`s.
 //
 //  SCHEMA STATUS (2026-12-05): checked against real output of CodexBar 0.85.0 (build 178) for
-//  codex, claude, antigravity and gemini (error). Shape: top-level array of entries; each entry has
+//  codex, claude, antigravity and gemini (error; Gemini CLI is discontinued and not an AIProvider). Shape: top-level array of entries; each entry has
 //  `provider`, `source`, optional `rateWindowLabels`, and either `usage` (`primary/secondary/tertiary`
 //  = {usedPercent 0–100, windowMinutes, resetsAt ISO-8601}, optional `extraRateWindows`) or
 //  `error` ({kind, code, message}). Synthetic copies of this shape: AIControlCenterTests/…/Fixtures/cb085_*.

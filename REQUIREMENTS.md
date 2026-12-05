@@ -4,6 +4,7 @@
 - 대상: 개인 MacBook, 로컬 네이티브 macOS 앱
 - 기반: boring.notch + CodexBar CLI
 - 상태: 개발 명세 초안. 실제 Xcode 빌드 및 개인 계정 검증은 아직 수행하지 않음.
+- 변경 (2026-12-05): Gemini → **Antigravity**. Google이 개인 사용자용 Gemini CLI를 2026년 6월에 종료하고 Antigravity로 옮겼다. 사용자는 Antigravity에 로그인했고, CodexBar 0.85.0은 이를 별도 provider(`antigravity`)로 조회한다. 아래 본문의 Gemini 항목은 Antigravity로 대체했다.
 
 ## 1. 목적과 범위
 
@@ -11,7 +12,7 @@
 
 | 우선순위 | 기능 | 범위 |
 |---|---|---|
-| P0 | AI 페이지 | Codex, Claude, Gemini 카드 및 수동 갱신 |
+| P0 | AI 페이지 | Codex, Claude, Antigravity 카드 및 수동 갱신 |
 | P0 | 실제 사용량 | 잔여 비율, 한도 종류, 초기화 시각/남은 시간, 조회 출처 |
 | P0 | 안정성 | 독립적인 오류 처리, 캐시, 자동 갱신, 기존 기능 보존 |
 | P1 | 축소 노치 | 서비스별 잔여 비율, 표시 방식 선택 |
@@ -27,7 +28,7 @@
 |---|---|---|
 | Codex | 실제 반환된 세션/주간 등 한도 | 일반 ChatGPT 모델별 메시지 한도로 간주 |
 | Claude | 실제 반환된 세션/주간/모델별 한도 | 모든 요금제에서 동일한 한도 가정 |
-| Gemini | 실제 반환된 CLI 또는 명시적으로 선택한 웹 한도 | CLI 한도를 웹 앱 한도로 표기 |
+| Antigravity | 실제 반환된 Antigravity 한도 (CodexBar `antigravity`, 0.85.0 기준 "Gemini Models" 주간 창 등) | Antigravity 한도를 Gemini 앱(gemini.google.com)이나 Gemini API 한도로 표기 |
 
 API 비용, 토큰 사용량, 구독 잔여 한도는 서로 다른 지표다. 합산하거나 서로 대체하지 않는다.
 
@@ -53,7 +54,7 @@ API 비용, 토큰 사용량, 구독 잔여 한도는 서로 다른 지표다. �
         │ │ Weekly   ━━━━━━━━━─────  61% │ │
         │ └───────────────────────────────┘ │
         │ ┌───────────────────────────────┐ │
-        │ │ Gemini          Reset 3h22m  │ │
+        │ │ Antigravity     Reset 3h22m  │ │
         │ │ Model A  ━━━━━━━━━━━━━─  86% │ │
         │ │ Model B  ━━━━━━━━━━━───  74% │ │
         │ └───────────────────────────────┘ │
@@ -64,7 +65,7 @@ API 비용, 토큰 사용량, 구독 잔여 한도는 서로 다른 지표다. �
 모든 값은 디자인 예시다. 실제 한도 이름과 초기화 시각은 각 window별 응답에 맞춘다. 카드 헤더의 Reset은 대표 한도를 명시하거나 생략하고 각 행의 상세 초기화 시간을 제공한다.
 
 - 배경 #080809, 카드 #1C1C20, 트랙 #38383E, 보조 텍스트 #A1A1AA, 본문 밝은 중립색. 기존 앱 테마와 충돌하면 기존 테마를 우선한다.
-- 포인트: Codex #34D399, Claude #D97757, Gemini #818CF8. 위험 #F87171. 브랜드 공식 색상이라고 주장하지 않는다.
+- 포인트: Codex #34D399, Claude #D97757, Antigravity #818CF8. 위험 #F87171. 브랜드 공식 색상이라고 주장하지 않는다.
 - 진행 막대는 잔여 비율을 채운다. 0%와 미조회는 구분한다. 20% 미만은 색과 텍스트로 경고한다.
 - 카드 모서리 12pt 전후, 내부 여백 12pt 전후, 막대 높이 5–6pt를 출발점으로 삼는다. SF 시스템 글꼴, 숫자 monospaced digits 사용. 고정 화면 크기 대신 실제 노치 geometry 및 내용에 적응한다.
 - refresh 버튼은 비동기 갱신, 설정 버튼은 AI 설정으로 연결한다. 마지막 성공 시각, 오류/캐시 상태를 표시한다.
@@ -101,7 +102,7 @@ flowchart TD
   C --> D[Quota Provider protocol]
   D --> E[CodexBar CLI Adapter]
   E --> F[CodexBar executable]
-  F --> G[Codex / Claude / Gemini]
+  F --> G[Codex / Claude / Antigravity]
   C --> H[Last successful snapshot cache]
   C --> I[Settings and notifications]
 ```
@@ -134,7 +135,7 @@ codexbar --help
 codexbar usage --help
 codexbar usage --provider codex --format json
 codexbar usage --provider claude --format json
-codexbar usage --provider gemini --format json
+codexbar usage --provider antigravity --format json
 ```
 
 GUI 앱의 PATH는 터미널과 다를 수 있다. 사용자가 지정한 실행 파일 경로와 설치 환경에서 검증한 절대 경로를 사용한다. 임의의 경로에서 실행 파일을 검색해 실행하지 않는다. shell interpolation 금지. stdout과 stderr를 비동기로 소비하며 종료 코드, 시간 제한(초기 제안 30초, 조정 가능), 취소 및 출력 크기 제한을 처리한다. 중복 갱신은 합치거나 거부하고 실패 시 제한된 backoff를 적용한다. sleep/wake, 앱 종료, 설정 변경 시 작업을 정리한다. 자동 재시도는 인증 프롬프트를 반복 유발하지 않도록 한다.
@@ -143,7 +144,7 @@ GUI 앱의 PATH는 터미널과 다를 수 있다. 사용자가 지정한 실행
 
 ```text
 UsageSnapshot
-  provider: codex | claude | gemini
+  provider: codex | claude | antigravity
   accountLabel: Optional<String> (비식별 표시명)
   source: String?
   fetchedAt: Date

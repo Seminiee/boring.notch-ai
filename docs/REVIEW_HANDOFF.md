@@ -29,7 +29,7 @@ git diff b7611bb...feature/ai-control-center -- boringNotch/ContentView.swift bo
 
 ## 3. 변경 요약
 
-- 열린 노치에 `.ai` 탭 추가. Codex/Claude/Gemini 카드를 가로 3열로 배치하고, 창별로 잔여 %, 진행 막대, reset까지 남은 시간을 표시. 상단에 동기화 시각, 새로고침, AI 설정 버튼.
+- 열린 노치에 `.ai` 탭 추가. Codex/Claude/Antigravity 카드를 가로 3열로 배치하고, 창별로 잔여 %, 진행 막대, reset까지 남은 시간을 표시. 상단에 동기화 시각, 새로고침, AI 설정 버튼.
 - 상태별 UI: 로딩(숫자 없음), 정상, stale(마지막 값 + 시각), 로그인 필요, CLI 미설치, 미지원(N/A), 오류. provider마다 독립적으로 표시.
 - 데이터는 `FixtureQuotaProvider`만 사용 (시나리오: normal / partial failure / edge values). 항상 "SAMPLE DATA" 배지 표시.
 - CodexBar JSON 파서는 문서 예시 기준으로 작성하고 테스트했지만, 앱에는 아직 연결하지 않았다 (Phase 2).

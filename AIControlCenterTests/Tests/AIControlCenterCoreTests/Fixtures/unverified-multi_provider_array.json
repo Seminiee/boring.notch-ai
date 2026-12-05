@@ -1,6 +1,6 @@
 [
   { "provider": "codex", "source": "oauth", "usage": { "primary": { "usedPercent": 10, "windowMinutes": 300, "resetsAt": "2026-12-05T10:00:00Z" }, "updatedAt": "2026-12-05T08:18:00Z" } },
   { "provider": "claude", "source": "web", "error": { "kind": "auth", "message": "Not logged in" } },
-  { "provider": "gemini", "source": "api", "error": "Quota endpoint returned 500" },
+  { "provider": "antigravity", "source": "api", "error": "Quota endpoint returned 500" },
   { "provider": "cursor", "source": "web", "usage": { "primary": { "usedPercent": 1 } } }
 ]

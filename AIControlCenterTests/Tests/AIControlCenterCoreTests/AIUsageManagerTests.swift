@@ -47,7 +47,7 @@ final class AIUsageManagerTests: XCTestCase {
         let script = Script()
         await script.set(.codex, [.success(snap(.codex, 0.72))])
         await script.set(.claude, [.success(snap(.claude, 0.18))])
-        await script.set(.gemini, [.success(snap(.gemini, 0.86))])
+        await script.set(.antigravity, [.success(snap(.antigravity, 0.86))])
         let manager = AIUsageManager(source: ScriptedProvider(script: script))
 
         XCTAssertEqual(manager.state(for: .codex).status, .idle)
@@ -67,14 +67,14 @@ final class AIUsageManagerTests: XCTestCase {
         let script = Script()
         await script.set(.codex, [.success(snap(.codex, 0.72))])
         await script.set(.claude, [.failure(.authRequired(nil))])
-        await script.set(.gemini, [.failure(.cliNotInstalled)], delay: .milliseconds(50))
+        await script.set(.antigravity, [.failure(.cliNotInstalled)], delay: .milliseconds(50))
         let manager = AIUsageManager(source: ScriptedProvider(script: script))
 
         await manager.refresh().value
 
         XCTAssertEqual(manager.state(for: .codex).status, .fresh)
         XCTAssertEqual(manager.state(for: .claude).status, .authRequired)
-        XCTAssertEqual(manager.state(for: .gemini).status, .unavailable)
+        XCTAssertEqual(manager.state(for: .antigravity).status, .unavailable)
         XCTAssertNil(manager.state(for: .claude).snapshot, "no values may be invented on failure")
     }
 
@@ -138,12 +138,12 @@ final class AIUsageManagerTests: XCTestCase {
         let script = Script()
         await script.set(.codex, [.success(snap(.codex, 0.5))])
         await script.set(.claude, [.success(snap(.claude, 0.5))])
-        await script.set(.gemini, [.success(snap(.gemini, 0.5))])
+        await script.set(.antigravity, [.success(snap(.antigravity, 0.5))])
         let manager = AIUsageManager(source: ScriptedProvider(script: script))
         await manager.refresh().value
 
-        manager.setEnabledProviders([.gemini, .codex])
-        XCTAssertEqual(manager.enabledProviders, [.codex, .gemini], "order follows AIProvider.allCases")
+        manager.setEnabledProviders([.antigravity, .codex])
+        XCTAssertEqual(manager.enabledProviders, [.codex, .antigravity], "order follows AIProvider.allCases")
         XCTAssertNil(manager.states[.claude])
         XCTAssertNotNil(manager.states[.codex])
     }
@@ -198,6 +198,6 @@ final class AIUsageManagerTests: XCTestCase {
         await mixed.refresh().value
         XCTAssertEqual(mixed.state(for: .codex).status, .fresh)
         XCTAssertEqual(mixed.state(for: .claude).status, .authRequired)
-        XCTAssertEqual(mixed.state(for: .gemini).status, .unavailable)
+        XCTAssertEqual(mixed.state(for: .antigravity).status, .unavailable)
     }
 }

@@ -76,7 +76,7 @@ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Deb
 | 종료 코드 | 0 성공, 1 인자·예상치 못한 오류, 2 provider 실행 파일 없음, 3 파싱 오류, 4 타임아웃. 인증 만료 전용 코드는 없음 | Phase 2 매핑 예정 |
 | Codex | primary = 세션(300분), secondary = 주간(10080분). OAuth → CLI RPC 순서. 웹 대시보드는 opt-in | "Session/Weekly"로 표시. ChatGPT 모델별 한도로 표기하지 않음 |
 | Claude | 세션(5h), 주간, 모델별 창(문서 예시에는 "Sonnet"). OAuth → CLI PTY → Web | 세 번째 창의 라벨은 `rateWindowLabels`가 있으면 그것을 쓰고, 없으면 기간 기반 라벨 |
-| Gemini | 기본: Gemini CLI OAuth 쿼터(`retrieveUserQuota`). opt-in: 웹 5시간·주간 한도(쿠키) | 모델별 창 구조는 **문서에 없음**. fixture는 "Model A/B"로 일반화 |
+| Gemini | 기본: Gemini CLI OAuth 쿼터(`retrieveUserQuota`). opt-in: 웹 5시간·주간 한도(쿠키) | **사용하지 않음** — 개인용 Gemini CLI가 2026년 6월 종료되어 Antigravity로 대체 (§3.1) |
 | Keychain/쿠키 | `CODEXBAR_DISABLE_KEYCHAIN_ACCESS=1`, `cookie refresh --allow-keychain-prompt`, 거부 후 6시간 쿨다운 | Phase 2: 자동 갱신이 프롬프트를 반복 띄우지 않도록 기본값은 프롬프트 없는 경로. 사용자 동의 필요 |
 
 **요구사항과의 차이점:** REQUIREMENTS §5.1의 `remainingFraction`은 CLI에서 직접 오지 않고 `usedPercent`에서 계산한다. 단위(0–100)는 문서 예시(28 → "72% left")로 확인했지만 실제 출력으로는 아직 확인하지 못했다.
@@ -101,7 +101,7 @@ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Deb
 - `--provider`는 하나만 받는다 (쉼표 목록은 인자 오류). Phase 2는 provider별로 따로 호출한다.
 - 오류 메시지 표시 버그 수정: 예전에는 `kind`("provider")를 메시지로 보여줬다.
 
-**결정 필요:** 사용자는 Gemini CLI가 아니라 Antigravity에 로그인했다. 두 provider는 한도가 다르므로 Antigravity 값을 "Gemini"로 표시하면 안 된다 (REQUIREMENTS §2). 카드 구성을 정해야 한다.
+**결정 (2026-12-05, 사용자 승인):** Gemini 카드를 **Antigravity 카드로 교체**했다. Google이 개인 사용자용 Gemini CLI를 2026년 6월 18일 종료하고 Antigravity CLI로 옮겼다고 여러 매체가 보도했다 (Google 공식 공지 원문은 확인하지 못함). 사용자는 Antigravity에 로그인했고 조회도 성공했다. `AIProvider.gemini`를 `.antigravity`로 바꾸고, 카드 제목은 "Antigravity", 창 라벨은 CodexBar가 준 그대로("Gemini Models", "Gemini weekly") 표시한다. 설정 키는 `aiProviderAntigravityEnabled`. CodexBar의 `gemini` 응답은 이제 무시한다. gemini.google.com 웹 쿠키로 읽는 Gemini 앱(채팅) 한도는 성격이 다른 지표라 범위 밖이며, 필요하면 나중에 별도 provider로 추가한다.
 
 ## 4. 설계
 
@@ -162,7 +162,7 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 ## 6. 위험과 미확인 사항
 
 1. **[해결] Xcode 빌드**: 사용자가 `xcodebuild -runFirstLaunch`를 실행한 뒤 원본과 브랜치 모두 빌드에 성공했다. 기존 기능 회귀는 실제 Mac에서 수동 확인이 남아 있다.
-2. **CodexBar 미설치**: 실제 JSON 스키마, 오류 형태, `--provider all` 형태, Gemini의 창 구조, Claude 모델 라벨 키를 확인하지 못했다. Phase 2 시작 조건이다.
+2. **[해결] CodexBar 실측**: 0.85.0을 설치해 실제 출력을 확인했다 (§3.1). 남은 미확인 사항: `--provider all` 출력 형태, Claude 모델별 창(현재 계정에서는 오지 않음).
 3. **Sparkle 자동 업데이트 — 해결 (2026-12-05, 사용자 승인 A안)**: 원본 appcast로 업데이트하면 fork가 원본 앱으로 교체되므로 앱 내 업데이트를 껐다. `SPUStandardUpdaterController(startingUpdater: false)`라서 `canCheckForUpdates`가 false로 유지되고, "Check for Updates…"는 비활성화되며 자동 확인 주기도 실행되지 않는다 (Sparkle 2.x `SPUUpdater.startUpdater:` 소스로 확인). `SUFeedURL`은 제거하고 `SUEnableAutomaticChecks = false`를 추가했다. 원본 변경은 `git fetch upstream`으로 가져온다. Bundle ID도 바꿔서 원본 앱과 설정이 섞이지 않는다. 대신 기존 설정은 초기화되고, Accessibility·캘린더 권한을 다시 허용해야 한다. `.github/workflows/release.yml`, `manual_build.yml`에는 원본 ID가 남아 있지만 fork에서는 사용하지 않는다.
 4. **탭 표시 변경**: AI가 켜져 있으면 Shelf가 비활성이거나 `alwaysShowTabs`가 꺼져 있어도 탭이 보인다. 의도된 동작이지만 기존 사용자 경험과 다르다.
 5. **키보드 접근**: 노치 창(`BoringNotchSkyLightWindow`)이 key window가 될 수 있는지 확인하지 않았다. 버튼은 표준 `Button`이라 VoiceOver로는 접근할 수 있다.
