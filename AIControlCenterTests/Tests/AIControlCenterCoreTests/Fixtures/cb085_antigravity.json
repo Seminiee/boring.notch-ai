@@ -1,0 +1,17 @@
+[
+  {
+    "source": "cli",
+    "provider": "antigravity",
+    "usage": {
+      "extraRateWindows": [
+        { "title": "Gemini weekly", "window": { "windowMinutes": 10080, "resetsAt": "2026-12-12T06:20:00Z", "usedPercent": 14 }, "id": "redacted-extra-window-id" }
+      ],
+      "updatedAt": "2026-12-05T08:18:00Z",
+      "identity": { "providerID": "antigravity" },
+      "tertiary": null,
+      "primary": { "resetsAt": "2026-12-12T06:20:00Z", "usedPercent": 14, "windowMinutes": 10080 },
+      "secondary": null
+    },
+    "rateWindowLabels": { "primary": "Gemini Models" }
+  }
+]

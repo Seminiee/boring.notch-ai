@@ -81,6 +81,28 @@ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Deb
 
 **요구사항과의 차이점:** REQUIREMENTS §5.1의 `remainingFraction`은 CLI에서 직접 오지 않고 `usedPercent`에서 계산한다. 단위(0–100)는 문서 예시(28 → "72% left")로 확인했지만 실제 출력으로는 아직 확인하지 못했다.
 
+### 3.1 설치 버전 실측 (CodexBar 0.85.0, build 178, 2026-12-05)
+
+`/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI usage --provider <id> --format json --json-only`를 provider별로 실행했다. 원본 출력은 세션 임시 폴더에만 두었고, 저장소에는 값을 모두 합성으로 바꾼 `cb085_*` fixture만 넣었다.
+
+| provider | 결과 | 응답 시간 |
+|---|---|---|
+| codex | ✅ `source: oauth`, Session(300분)/Weekly(10080분), plan `plus`, `dataConfidence: exact` | 약 4초 |
+| claude | ✅ `source: claude`, Session/Weekly, plan `Pro`, `dataConfidence: percentOnly`. 모델별 창 없음 | 약 10초 |
+| antigravity | ✅ `source: cli`, primary "Gemini Models"(주간) + `extraRateWindows[0]` "Gemini weekly" | 약 7초 |
+| gemini | ❌ exit 1, `error.kind = provider`, "Not logged in to Gemini…" | 즉시 |
+
+문서와 다른 점 (파서에 반영함):
+- 최상위가 항상 **배열**이다.
+- `rateWindowLabels`가 `usage` 안이 아니라 entry 최상위에 있다.
+- 오류 형태는 `{kind, code, message}`. 인자 오류는 `"provider": "cli"`, `kind: "args"`로 온다. 예전에는 조용히 무시했지만 이제 오류로 표시한다.
+- Antigravity는 `extraRateWindows`가 따로 있다. 원본 `id`는 계정별 값일 수 있어서 저장하지 않는다.
+- 최상위 `version`은 CodexBar가 아니라 Codex CLI 버전이다.
+- `--provider`는 하나만 받는다 (쉼표 목록은 인자 오류). Phase 2는 provider별로 따로 호출한다.
+- 오류 메시지 표시 버그 수정: 예전에는 `kind`("provider")를 메시지로 보여줬다.
+
+**결정 필요:** 사용자는 Gemini CLI가 아니라 Antigravity에 로그인했다. 두 provider는 한도가 다르므로 Antigravity 값을 "Gemini"로 표시하면 안 된다 (REQUIREMENTS §2). 카드 구성을 정해야 한다.
+
 ## 4. 설계
 
 ### 모듈 배치

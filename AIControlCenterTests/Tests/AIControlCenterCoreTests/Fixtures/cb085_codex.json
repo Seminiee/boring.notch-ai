@@ -1,0 +1,28 @@
+[
+  {
+    "version": "0.0.0-fixture",
+    "pace": { "secondary": { "summary": "fixture", "deltaPercent": -8, "willLastToReset": true, "stage": "behind", "expectedUsedPercent": 28 } },
+    "provider": "codex",
+    "rateWindowLabels": { "primary": "Session", "secondary": "Weekly" },
+    "usage": {
+      "loginMethod": "plus",
+      "providerCost": { "balanceUpdatedAt": "2026-12-05T08:18:00Z", "updatedAt": "2026-12-05T08:18:00Z", "used": 0, "limit": 0, "currencyCode": "Credits", "period": "Extra usage" },
+      "planObservation": { "source": "usage_response", "rawPlan": "plus", "observedAt": "2026-12-05T08:18:00Z" },
+      "tertiary": null,
+      "identity": { "accountEmail": "redacted@example.invalid", "providerID": "codex", "loginMethod": "plus" },
+      "primary": { "resetsAt": "2026-12-05T10:32:00Z", "windowMinutes": 300, "resetDescription": "10:32 AM", "usedPercent": 28 },
+      "secondary": { "resetsAt": "2026-12-10T07:45:00Z", "windowMinutes": 10080, "resetDescription": "Dec 10 at 7:45 AM", "usedPercent": 57 },
+      "accountEmail": "redacted@example.invalid",
+      "codexResetCredits": {
+        "updatedAt": "2026-12-05T08:18:00Z",
+        "credits": [ { "granted_at": "2026-11-01T00:00:00Z", "id": "redacted", "title": "fixture", "description": "fixture", "status": "available", "expires_at": "2026-12-12T00:00:00Z", "reset_type": "codex_rate_limits" } ],
+        "availableCount": 1
+      },
+      "updatedAt": "2026-12-05T08:18:00Z",
+      "dataConfidence": "exact"
+    },
+    "resetCredits": { "available": 1, "nextExpiresAt": "2026-12-12T00:00:00Z" },
+    "credits": { "updatedAt": "2026-12-05T08:18:00Z", "remaining": 0, "events": [], "creditsAvailable": false, "balanceIsWorkspace": false, "balanceReadSucceeded": true },
+    "source": "oauth"
+  }
+]

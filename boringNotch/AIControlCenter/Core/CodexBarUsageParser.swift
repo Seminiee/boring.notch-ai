@@ -4,11 +4,11 @@
 //
 //  Converts `codexbar usage --format json` output into `UsageSnapshot`s.
 //
-//  SCHEMA STATUS (2026-12-05): derived from the public sample in CodexBar `docs/cli.md`
-//  (`usage.primary/secondary/tertiary` with `usedPercent` 0–100, `windowMinutes`, `resetsAt`
-//  ISO-8601). It has NOT been validated against a locally installed CodexBar build yet –
-//  see docs/IMPLEMENTATION_PLAN.md. Undocumented parts (error payload shape, multi-provider
-//  array form, `rateWindowLabels`) are parsed defensively and must be re-checked in Phase 2.
+//  SCHEMA STATUS (2026-12-05): checked against real output of CodexBar 0.85.0 (build 178) for
+//  codex, claude, antigravity and gemini (error). Shape: top-level array of entries; each entry has
+//  `provider`, `source`, optional `rateWindowLabels`, and either `usage` (`primary/secondary/tertiary`
+//  = {usedPercent 0–100, windowMinutes, resetsAt ISO-8601}, optional `extraRateWindows`) or
+//  `error` ({kind, code, message}). Synthetic copies of this shape: AIControlCenterTests/…/Fixtures/cb085_*.
 //
 
 import Foundation
@@ -59,6 +59,12 @@ enum CodexBarUsageParser {
             throw QuotaFetchError.invalidResponse("Missing provider")
         }
         guard let provider = AIProvider(rawValue: providerID.lowercased()) else {
+            // CodexBar 0.85.0 reports CLI argument errors as `"provider": "cli"`. Surface them instead of
+            // silently returning nothing.
+            if let error = entry["error"] as? [String: Any], (error["kind"] as? String) == "args" {
+                let message = (error["message"] as? String) ?? "argument error"
+                throw QuotaFetchError.invalidResponse("CodexBar rejected the arguments: \(message)")
+            }
             return nil
         }
 
@@ -70,11 +76,20 @@ enum CodexBarUsageParser {
             return .failure(provider, .invalidResponse("Missing usage object"))
         }
 
-        let labels = usage["rateWindowLabels"] as? [String: Any] ?? [:]
+        // 0.85.0 puts `rateWindowLabels` at the entry level; the docs sample suggested `usage`. Accept both.
+        let labels = (entry["rateWindowLabels"] as? [String: Any]) ?? (usage["rateWindowLabels"] as? [String: Any]) ?? [:]
         var windows: [QuotaWindow] = []
         for key in ["primary", "secondary", "tertiary"] {
             guard let raw = usage[key] as? [String: Any] else { continue }
             windows.append(parseWindow(id: key, raw: raw, labelOverride: labels[key] as? String))
+        }
+        // Antigravity (0.85.0): `extraRateWindows: [{title, window: {...}, id}]`. The source id is opaque
+        // and possibly account-specific, so it is not kept; a positional id is used instead.
+        if let extras = usage["extraRateWindows"] as? [Any] {
+            for (index, item) in extras.enumerated() {
+                guard let extra = item as? [String: Any], let raw = extra["window"] as? [String: Any] else { continue }
+                windows.append(parseWindow(id: "extra-\(index)", raw: raw, labelOverride: extra["title"] as? String))
+            }
         }
 
         let identity = usage["identity"] as? [String: Any]
@@ -108,7 +123,8 @@ enum CodexBarUsageParser {
             remainingFraction: remaining,
             resetAt: resetAt,
             durationSeconds: minutes.map { $0 * 60 },
-            modelLabel: labelOverride
+            // CodexBar labels are display names ("Session", "Weekly", "Gemini Models"), not model ids.
+            modelLabel: nil
         )
     }
 
@@ -145,17 +161,20 @@ enum CodexBarUsageParser {
     /// The `usage` error payload shape is not documented. Accept a string or an object with
     /// `message`/`kind`/`code`, and classify conservatively.
     static func classifyError(_ error: Any) -> QuotaFetchError {
+        // `parts[0]` is what the user sees, so the human-readable `message` goes first;
+        // `kind`/`code`/`type` only help classification (0.85.0: kind = "provider" | "args").
         var parts: [String] = []
         if let text = error as? String {
             parts.append(text)
         } else if let object = error as? [String: Any] {
-            for key in ["kind", "code", "type", "message"] {
+            for key in ["message", "kind", "code", "type"] {
                 if let value = object[key] as? String { parts.append(value) }
             }
         }
         let message = parts.first { !$0.isEmpty } ?? "Unknown provider error"
         let haystack = parts.joined(separator: " ").lowercased()
-        let authHints = ["auth", "login", "log in", "sign in", "signin", "credential", "unauthorized", "401", "expired"]
+        // 0.85.0 example: "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."
+        let authHints = ["auth", "login", "log in", "logged in", "sign in", "signed in", "signin", "credential", "unauthorized", "401", "expired"]
         if authHints.contains(where: haystack.contains) {
             return .authRequired(message)
         }

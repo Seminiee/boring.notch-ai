@@ -42,7 +42,7 @@ final class CodexBarUsageParserTests: XCTestCase {
     func testMultipleWindowsWithDifferentResetsAndLabels() throws {
         let snapshot = try onlySnapshot("claude_three_windows")
         XCTAssertEqual(snapshot.windows.map(\.label), ["Session", "Weekly", "Sonnet"])
-        XCTAssertEqual(snapshot.windows[2].modelLabel, "Sonnet")
+        XCTAssertNil(snapshot.windows[2].modelLabel, "CodexBar labels are display names, not model ids")
         XCTAssertEqual(Set(snapshot.windows.compactMap(\.resetAt)).count, 3)
         XCTAssertEqual(try XCTUnwrap(snapshot.windows[0].remainingFraction), 0.18, accuracy: 1e-9)
     }
@@ -101,5 +101,55 @@ final class CodexBarUsageParserTests: XCTestCase {
         XCTAssertEqual(CodexBarUsageParser.defaultLabel(id: "tertiary", minutes: 2880), "2d window")
         XCTAssertEqual(CodexBarUsageParser.defaultLabel(id: "tertiary", minutes: 45), "45m window")
         XCTAssertEqual(CodexBarUsageParser.defaultLabel(id: "primary", minutes: nil), "Primary")
+    }
+
+    // MARK: - CodexBar 0.85.0 shape (synthetic values, real structure)
+
+    func testCB085CodexArrayWithEntryLevelLabels() throws {
+        let snapshot = try onlySnapshot("cb085_codex")
+        XCTAssertEqual(snapshot.provider, .codex)
+        XCTAssertEqual(snapshot.source, "oauth")
+        XCTAssertEqual(snapshot.planLabel, "Plus")
+        XCTAssertEqual(snapshot.windows.map(\.label), ["Session", "Weekly"])
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows[0].remainingFraction), 0.72, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows[1].remainingFraction), 0.43, accuracy: 1e-9)
+        XCTAssertEqual(snapshot.windows[1].resetAt, CodexBarUsageParser.parseDate("2026-12-10T07:45:00Z"))
+        XCTAssertNil(snapshot.accountLabel)
+        XCTAssertFalse(String(describing: snapshot).contains("@"))
+    }
+
+    func testCB085Claude() throws {
+        let snapshot = try onlySnapshot("cb085_claude")
+        XCTAssertEqual(snapshot.source, "claude")
+        XCTAssertEqual(snapshot.planLabel, "Pro")
+        XCTAssertEqual(snapshot.windows.map(\.label), ["Session", "Weekly"])
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows[0].remainingFraction), 0.18, accuracy: 1e-9)
+    }
+
+    func testCB085GeminiNotLoggedInIsAuthRequired() throws {
+        let results = try CodexBarUsageParser.parse(fixture("cb085_gemini_not_logged_in"))
+        guard case .failure(.gemini, .authRequired(let message))? = results.first else { return XCTFail("\(results)") }
+        XCTAssertEqual(message, "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate.")
+    }
+
+    func testCB085ArgsErrorIsSurfaced() throws {
+        XCTAssertThrowsError(try CodexBarUsageParser.parse(fixture("cb085_args_error"))) { error in
+            guard case QuotaFetchError.invalidResponse(let message) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("unknown provider"), message)
+        }
+    }
+
+    func testCB085ExtraRateWindowsAreParsedWithoutSourceIds() throws {
+        // Antigravity is not an AIProvider yet; reuse its exact entry shape under a known provider id.
+        var text = String(decoding: try fixture("cb085_antigravity"), as: UTF8.self)
+        text = text.replacingOccurrences(of: "\"provider\": \"antigravity\"", with: "\"provider\": \"gemini\"")
+        let results = try CodexBarUsageParser.parse(Data(text.utf8))
+        guard case .snapshot(let snapshot)? = results.first else { return XCTFail("\(results)") }
+        XCTAssertEqual(snapshot.source, "cli")
+        XCTAssertEqual(snapshot.windows.map(\.id), ["primary", "extra-0"])
+        XCTAssertEqual(snapshot.windows.map(\.label), ["Gemini Models", "Gemini weekly"])
+        XCTAssertEqual(try XCTUnwrap(snapshot.windows[1].remainingFraction), 0.86, accuracy: 1e-9)
+        XCTAssertEqual(snapshot.windows[1].durationSeconds, 604_800)
+        XCTAssertFalse(String(describing: snapshot).contains("redacted-extra-window-id"))
     }
 }

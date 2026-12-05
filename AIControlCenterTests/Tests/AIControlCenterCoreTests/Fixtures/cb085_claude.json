@@ -1,0 +1,21 @@
+[
+  {
+    "provider": "claude",
+    "rateWindowLabels": { "primary": "Session", "secondary": "Weekly" },
+    "source": "claude",
+    "pace": {
+      "primary": { "expectedUsedPercent": 4, "stage": "slightlyBehind", "summary": "fixture", "deltaPercent": -3, "willLastToReset": true },
+      "secondary": { "expectedUsedPercent": 57, "stage": "farBehind", "summary": "fixture", "deltaPercent": -28, "willLastToReset": true }
+    },
+    "usage": {
+      "tertiary": null,
+      "updatedAt": "2026-12-05T08:18:00Z",
+      "secondary": { "resetsAt": "2026-12-08T06:59:00Z", "resetDescription": "Resets Dec 8 at 6:59am (UTC)", "windowMinutes": 10080, "usedPercent": 39 },
+      "dataConfidence": "percentOnly",
+      "primary": { "resetsAt": "2026-12-05T09:06:00Z", "resetDescription": "Resets 9:06am (UTC)", "windowMinutes": 300, "usedPercent": 82 },
+      "loginMethod": "Pro",
+      "identity": { "accountEmail": "redacted@example.invalid", "loginMethod": "Pro", "providerID": "claude" },
+      "accountEmail": "redacted@example.invalid"
+    }
+  }
+]
