@@ -51,6 +51,9 @@ struct SettingsView: View {
                 NavigationLink(value: "Shelf") {
                     Label("Shelf", systemImage: "books.vertical")
                 }
+                NavigationLink(value: "AI") {
+                    Label("AI", systemImage: "gauge.with.needle")
+                }
                 NavigationLink(value: "Shortcuts") {
                     Label("Shortcuts", systemImage: "keyboard")
                 }
@@ -85,6 +88,8 @@ struct SettingsView: View {
                     Charge()
                 case "Shelf":
                     Shelf()
+                case "AI":
+                    AISettingsView()
                 case "Shortcuts":
                     Shortcuts()
                 case "Extensions":
@@ -123,6 +128,10 @@ struct SettingsView: View {
         .id(accentColorUpdateTrigger)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AccentColorChanged"))) { _ in
             accentColorUpdateTrigger = UUID()
+        }
+        .onReceive(SettingsRouter.shared.$requestedTab.compactMap { $0 }) { tab in
+            selectedTab = tab
+            SettingsRouter.shared.requestedTab = nil
         }
     }
 }

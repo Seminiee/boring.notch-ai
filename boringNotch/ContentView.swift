@@ -349,6 +349,12 @@ struct ContentView: View {
                         NotchHomeView(albumArtNamespace: albumArtNamespace)
                     case .shelf:
                         ShelfView()
+                    case .ai:
+                        if Defaults[.aiControlCenterEnabled] {
+                            AIUsageView()
+                        } else {
+                            NotchHomeView(albumArtNamespace: albumArtNamespace)
+                        }
                     }
                 }
                 .transition(

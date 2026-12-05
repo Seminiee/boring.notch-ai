@@ -5,6 +5,7 @@
 //  Created by Hugo Persson on 2024-08-25.
 //
 
+import Defaults
 import SwiftUI
 
 struct TabModel: Identifiable {
@@ -19,12 +20,25 @@ let tabs = [
     TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)
 ]
 
+/// AI Control Center tab, appended only when the feature is enabled.
+let aiTab = TabModel(label: "AI", icon: "gauge.with.needle.fill", view: .ai)
+
 struct TabSelectionView: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @Namespace var animation
+    @Default(.boringShelf) private var shelfEnabled
+    @Default(.aiControlCenterEnabled) private var aiEnabled
+
+    private var visibleTabs: [TabModel] {
+        // Original behaviour: Home + Shelf when the shelf is enabled. AI is added on top.
+        var result = shelfEnabled ? tabs : tabs.filter { $0.view != .shelf }
+        if aiEnabled { result.append(aiTab) }
+        return result
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(tabs) { tab in
+            ForEach(visibleTabs) { tab in
                     TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
                         withAnimation(.smooth) {
                             coordinator.currentView = tab.view
