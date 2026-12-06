@@ -30,7 +30,13 @@ import json, os, re, subprocess, sys
 repo = sys.argv[1]
 data = json.load(sys.stdin)
 cmd = data.get("tool_input", {}).get("command", "")
-if not re.match(r"^\s*git\s+push\b", cmd) or "--dry-run" in cmd or re.search(r"\s-n(\s|$)", cmd):
+# The push may be one step of a compound command ("git commit … && git push 2>&1 | tail -1").
+# Look at each simple command; a dry run is judged only within the push command itself.
+segments = [seg.strip() for seg in re.split(r"&&|\|\||;|\||\n", cmd)]
+pushes = [seg for seg in segments if re.match(r"^git\s+push\b", seg)]
+real_pushes = [seg for seg in pushes
+               if "--dry-run" not in seg.split() and not re.search(r"(^|\s)-[A-Za-z]*n[A-Za-z]*(\s|$)", seg)]
+if not real_pushes:
     sys.exit(0)
 
 def strings(value):
