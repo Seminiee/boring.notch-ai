@@ -27,7 +27,9 @@ if [[ "${1:-}" == "--stop" ]]; then
 fi
 
 APP="${1:-}"
+USING_DEFAULT_BUILD=0
 if [[ -z "$APP" ]]; then
+    USING_DEFAULT_BUILD=1
     APP=$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/boringNotch-*/Build/Products/Debug/"Boring Notch.app" 2>/dev/null | head -1 || true)
 fi
 if [[ -z "$APP" || ! -d "$APP" ]]; then
@@ -38,10 +40,17 @@ fi
 mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/run-$(date +%Y%m%d-%H%M%S).log"
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
+# Only the default build comes from this checkout. Even then the build may predate HEAD, so the
+# value is labelled as the checkout state, not as the build's commit.
+if [[ "$USING_DEFAULT_BUILD" == 1 ]]; then
+    GIT_INFO="checkout HEAD $(git -C "$(dirname "$0")/.." rev-parse --short HEAD 2>/dev/null || echo n/a) (build time not verified)"
+else
+    GIT_INFO="n/a (external app)"
+fi
 {
-    echo "# app: $APP"
+    echo "# app: ${APP/#$HOME/~}"
     echo "# bundle id: $BUNDLE_ID"
-    echo "# git: $(git -C "$(dirname "$0")/.." rev-parse --short HEAD 2>/dev/null || echo n/a)"
+    echo "# git: $GIT_INFO"
     echo "# started: $(date '+%Y-%m-%d %H:%M:%S')"
 } > "$LOG"
 ln -sf "$LOG" "$LOG_DIR/latest.log"

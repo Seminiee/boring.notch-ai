@@ -1,6 +1,6 @@
 # Review Handoff — Phase 0–1
 
-> 상태: **검토 대기 (NOT PASSED)**. Xcode 빌드와 주요 수동 회귀 테스트는 통과했다. 독립 리뷰(Codex)가 아직이다. Phase 2 진행 금지.
+> 상태: **재검토 대기 (NOT PASSED)**. Codex 1회차 검토에서 P1 2건이 나왔고, 1건은 수정·1건은 수용(문서화)했다. 2회차 검토 전까지 Phase 2 진행 금지.
 
 ## 1. 기준
 
@@ -40,9 +40,12 @@ git diff b7611bb...feature/ai-control-center -- boringNotch/ContentView.swift bo
 ```
 $ cd AIControlCenterTests && swift test
 Test Suite 'AIUsageManagerTests'      Executed 10 tests, with 0 failures
-Test Suite 'CodexBarUsageParserTests' Executed 10 tests, with 0 failures
+Test Suite 'CodexBarUsageParserTests' Executed 15 tests, with 0 failures
 Test Suite 'UsageFormattingTests'     Executed 5 tests, with 0 failures
-Test Suite 'All tests'                Executed 25 tests, with 0 failures (0 unexpected)
+Test Suite 'UsageTextSanitizerTests'  Executed 5 tests, with 0 failures   # 리뷰 1회차 수정
+Test Suite 'CancelledRefreshTests'    Executed 2 tests, with 0 failures   # 리뷰 1회차 수정
+Test Suite 'SettingsRouterTests'      Executed 2 tests, with 0 failures   # 리뷰 1회차 수정
+Test Suite 'All tests'                Executed 39 tests, with 0 failures (0 unexpected)
 
 $ swift build -Xswiftc -strict-concurrency=complete   # Core
 (경고/오류 0)
@@ -109,6 +112,26 @@ codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOF
 
 ## 8. 리뷰 기록
 
-| 회차 | 리뷰어 | 결과 | 비고 |
-|---|---|---|---|
-| — | (미실행) | — | 승인 아님 |
+| 회차 | 리뷰어 | 대상 | 결과 | 비고 |
+|---|---|---|---|---|
+| 1 | Codex (`codex exec -s read-only`, 2026-12-06) | `b7611bb...3bc0328` | **NOT APPROVED** — P0 0, P1 2, P2 8 | 리뷰어가 기존 XCTest 30개 통과를 직접 확인. Xcode 빌드·수동 테스트는 리뷰어가 실행하지 않음 |
+| 2 | (미실행) | 1회차 수정 이후 | — | 재검토 필요 |
+
+### 1회차 지적과 처리
+
+모든 지적은 코드에서 사실로 확인했다.
+
+| # | 지적 | 처리 |
+|---|---|---|
+| P1-1 | Bundle ID 변경으로 샌드박스 컨테이너가 분리되어 원본 앱의 Shelf 항목이 fork에서 보이지 않음 | **수용 (문서화).** 사용자가 승인한 Bundle ID 변경의 결과이고, 샌드박스 앱은 다른 앱의 컨테이너를 읽을 수 없어 앱 안에서 가져올 수 없다. 확인 결과 이 Mac의 원본 컨테이너(`~/Library/Containers/theboringteam.boringnotch`)에는 Shelf 데이터가 없어 실제 손실 없음. 필요하면 두 앱을 종료한 뒤 `…/Containers/theboringteam.boringnotch/Data/Library/Application Support/boringNotch/Shelf/items.json`을 fork 컨테이너의 같은 경로로 복사한다 (항목이 가리키는 파일 접근 권한은 다시 필요할 수 있음, 미검증). |
+| P1-2 | CodexBar 오류 원문이 정제 없이 상태·UI에 전달됨 | **수정.** `UsageTextSanitizer`가 이메일, 홈 경로, `key=value` 비밀값, `Bearer`, `sk-…` 같은 키, 32자 이상 불투명 문자열을 가리고 한 줄 160자로 자른다. 파서가 저장하는 모든 메시지와, 매니저가 상태에 넣는 모든 오류(`QuotaFetchError.sanitized`)에 적용. 테스트 5개. |
+| P2-1 | AI가 켜져 있으면 `Always show tabs`를 꺼도 탭 바가 보임 | **의도된 동작 (문서화).** 탭 바를 숨기면 AI 탭으로 갈 방법이 없다. AI 기능을 끄면 원래 동작으로 돌아간다. |
+| P2-2 | 노치 안 버튼에 키보드 포커스 불가 | **기존 한계 (문서화).** 원본 노치 패널이 `canBecomeKey == false`라 Home·Shelf도 같다. 새 버튼은 VoiceOver 레이블이 있다. 키보드 접근은 별도 작업으로 남김. |
+| P2-3 | `@Published`가 저장 전에 발행해서 소비한 설정 요청이 다시 전달될 수 있음 | **수정.** `SettingsRouter`를 `PassthroughSubject` + 한 번만 꺼내는 `consumePendingTab()`으로 교체. 설정 창이 나중에 열리면 `onAppear`에서 꺼낸다. 테스트 2개. |
+| P2-4 | 취소된 조회가 오래된 값을 최신으로 바꾸고 동기화 시각을 앞당김 | **수정.** 취소는 스냅샷과 이전 오류를 그대로 둔다. 마지막 동기화 시각은 이번 갱신에서 실제로 성공한 provider가 있을 때만 바뀐다. 테스트 2개. |
+| P2-5 | 업데이트를 껐는데 About의 자동 업데이트 토글이 켜짐 | **수정.** 업데이터가 시작되지 않았으면(`canCheckForUpdates == false`) 두 토글을 비활성화하고 안내 문구 표시. |
+| P2-6 | `manual_build.yml`이 예전 Bundle ID를 사용 | **수정.** `com.seminiee.boringnotch.ai`로 변경 (fork에서 Actions는 사용하지 않음). |
+| P2-7 | `dev-run.sh` 로그의 커밋 정보가 실행한 앱과 무관하고, 경로가 그대로 기록됨 | **수정.** 외부 앱이면 `n/a (external app)`, 기본 빌드면 "checkout HEAD (빌드 시점 미검증)"으로 표기. 경로의 홈 폴더는 `~`로 표기. |
+| P2-8 | 문서의 테스트 개수가 예전 값 | **수정.** 이 문서 §4 갱신. |
+
+리뷰어가 언급한 작업 트리의 `Localizable.xcstrings` 변경은 Xcode가 빌드 중 새 UI 문구를 자동 추가한 것으로, 이번 수정과 함께 커밋했다. `project.pbxproj`의 변경은 Xcode가 항목 순서를 정렬한 것뿐이다.

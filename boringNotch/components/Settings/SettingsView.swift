@@ -129,9 +129,11 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AccentColorChanged"))) { _ in
             accentColorUpdateTrigger = UUID()
         }
-        .onReceive(SettingsRouter.shared.$requestedTab.compactMap { $0 }) { tab in
-            selectedTab = tab
-            SettingsRouter.shared.requestedTab = nil
+        .onReceive(SettingsRouter.shared.requests) { _ in
+            if let tab = SettingsRouter.shared.consumePendingTab() { selectedTab = tab }
+        }
+        .onAppear {
+            if let tab = SettingsRouter.shared.consumePendingTab() { selectedTab = tab }
         }
     }
 }

@@ -39,28 +39,36 @@ struct UpdaterSettingsView: View {
     
     @State private var automaticallyChecksForUpdates: Bool
     @State private var automaticallyDownloadsUpdates: Bool
-    
+    // Fork: the updater is never started (see boringNotchApp.swift), so canCheckForUpdates stays false.
+    @ObservedObject private var updaterState: CheckForUpdatesViewModel
+
     init(updater: SPUUpdater) {
         self.updater = updater
         self.automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
         self.automaticallyDownloadsUpdates = updater.automaticallyDownloadsUpdates
+        self.updaterState = CheckForUpdatesViewModel(updater: updater)
     }
-    
+
     var body: some View {
         Section {
             Toggle("Automatically check for updates", isOn: $automaticallyChecksForUpdates)
                 .onChange(of: automaticallyChecksForUpdates) { _, newValue in
                     updater.automaticallyChecksForUpdates = newValue
                 }
-            
+                .disabled(!updaterState.canCheckForUpdates)
+
             Toggle("Automatically download updates", isOn: $automaticallyDownloadsUpdates)
-                .disabled(!automaticallyChecksForUpdates)
+                .disabled(!automaticallyChecksForUpdates || !updaterState.canCheckForUpdates)
                 .onChange(of: automaticallyDownloadsUpdates) { _, newValue in
                     updater.automaticallyDownloadsUpdates = newValue
                 }
         } header: {
             HStack {
                 Text("Software updates")
+            }
+        } footer: {
+            if !updaterState.canCheckForUpdates {
+                Text("In-app updates are turned off in this fork. Pull upstream changes with git instead.")
             }
         }
     }

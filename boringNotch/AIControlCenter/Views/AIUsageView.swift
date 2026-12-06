@@ -111,7 +111,7 @@ struct AIUsageView: View {
     }
 
     @MainActor static func defaultOpenSettings() {
-        SettingsRouter.shared.requestedTab = "AI"
+        SettingsRouter.shared.request("AI")
         DispatchQueue.main.async {
             SettingsWindowController.shared.showWindow()
         }

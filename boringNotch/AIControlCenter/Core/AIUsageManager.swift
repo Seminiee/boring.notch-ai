@@ -82,7 +82,7 @@ final class AIUsageManager: ObservableObject {
         isRefreshing = !providers.isEmpty
 
         let task = Task { [weak self] in
-            await withTaskGroup(of: (AIProvider, Result<UsageSnapshot, QuotaFetchError>).self) { group in
+            let anySucceeded = await withTaskGroup(of: (AIProvider, Result<UsageSnapshot, QuotaFetchError>).self, returning: Bool.self) { group in
                 for provider in providers {
                     group.addTask {
                         do {
@@ -97,20 +97,27 @@ final class AIUsageManager: ObservableObject {
                         }
                     }
                 }
+                var anySuccess = false
                 for await (provider, result) in group {
-                    self?.apply(result, for: provider, generation: generation)
+                    if self?.apply(result, for: provider, generation: generation) == true {
+                        anySuccess = true
+                    }
                 }
+                return anySuccess
             }
-            self?.finishRefresh(generation: generation)
+            self?.finishRefresh(generation: generation, anySuccess: anySucceeded)
         }
         refreshTask = task
         return task
     }
 
-    private func apply(_ result: Result<UsageSnapshot, QuotaFetchError>, for provider: AIProvider, generation: Int) {
-        guard generation == self.generation, enabledProviders.contains(provider) else { return }
+    /// Applies one provider result. Returns `true` only for an accepted, fresh snapshot.
+    @discardableResult
+    private func apply(_ result: Result<UsageSnapshot, QuotaFetchError>, for provider: AIProvider, generation: Int) -> Bool {
+        guard generation == self.generation, enabledProviders.contains(provider) else { return false }
         var state = self.state(for: provider)
         state.isRefreshing = false
+        var succeeded = false
         switch result {
         case .success(let snapshot):
             // Defensive: drop snapshots that claim to be for another provider.
@@ -120,18 +127,24 @@ final class AIUsageManager: ObservableObject {
             }
             state.snapshot = snapshot
             state.lastError = nil
+            succeeded = true
+        case .failure(.cancelled):
+            // A cancelled attempt says nothing about the data: keep the previous snapshot AND the
+            // previous error, so a stale value is not promoted back to "fresh".
+            break
         case .failure(let error):
             // Keep the last successful snapshot (shown as stale); never synthesize values.
-            state.lastError = error
+            state.lastError = error.sanitized
         }
         states[provider] = state
+        return succeeded
     }
 
-    private func finishRefresh(generation: Int) {
+    private func finishRefresh(generation: Int, anySuccess: Bool) {
         guard generation == self.generation else { return }
         refreshTask = nil
         isRefreshing = false
-        let anySuccess = enabledProviders.contains { state(for: $0).status == .fresh }
+        // Only a success in THIS cycle moves the "last synced" time forward.
         if anySuccess { lastSuccessfulRefreshAt = now() }
     }
 

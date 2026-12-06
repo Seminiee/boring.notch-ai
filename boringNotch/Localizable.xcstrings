@@ -1301,6 +1301,9 @@
         }
       }
     },
+    "+%lld more" : {
+
+    },
     "About" : {
       "localizations" : {
         "ar" : {
@@ -2102,6 +2105,9 @@
         }
       }
     },
+    "Adds an AI tab to the open notch. Music, calendar, shelf and HUD are unchanged." : {
+
+    },
     "Advanced" : {
       "localizations" : {
         "ar" : {
@@ -2201,6 +2207,15 @@
           }
         }
       }
+    },
+    "AI" : {
+
+    },
+    "AI Control Center" : {
+
+    },
+    "AI settings" : {
+
     },
     "All-day" : {
       "localizations" : {
@@ -7002,6 +7017,9 @@
         }
       }
     },
+    "Data source" : {
+
+    },
     "Default" : {
       "localizations" : {
         "ar" : {
@@ -8105,6 +8123,9 @@
           }
         }
       }
+    },
+    "Enable AI Control Center" : {
+
     },
     "Enable blur effect behind album art" : {
       "localizations" : {
@@ -11909,6 +11930,9 @@
         }
       }
     },
+    "Last synced %@" : {
+
+    },
     "Layout Preview" : {
       "localizations" : {
         "ar" : {
@@ -12008,6 +12032,9 @@
           }
         }
       }
+    },
+    "Loading…" : {
+
     },
     "Lottie JSON URL" : {
       "localizations" : {
@@ -14509,6 +14536,9 @@
         }
       }
     },
+    "No AI providers enabled. Turn them on in AI settings." : {
+
+    },
     "No custom animation available" : {
       "localizations" : {
         "ar" : {
@@ -15010,6 +15040,9 @@
         }
       }
     },
+    "No limits reported · N/A" : {
+
+    },
     "Not Now" : {
       "localizations" : {
         "ar" : {
@@ -15109,6 +15142,9 @@
           }
         }
       }
+    },
+    "Not synced yet" : {
+
     },
     "Notch behavior" : {
       "localizations" : {
@@ -16510,6 +16546,9 @@
         }
       }
     },
+    "Providers" : {
+
+    },
     "Quick Share" : {
       "localizations" : {
         "ar" : {
@@ -16909,6 +16948,21 @@
           }
         }
       }
+    },
+    "Refresh" : {
+
+    },
+    "Refresh AI usage" : {
+
+    },
+    "Refresh every" : {
+
+    },
+    "Refresh now" : {
+
+    },
+    "Refreshing" : {
+
     },
     "Release name" : {
       "localizations" : {
@@ -18111,6 +18165,18 @@
           }
         }
       }
+    },
+    "SAMPLE DATA" : {
+
+    },
+    "Sample data is synthetic and labelled \"SAMPLE DATA\" in the notch. Reading real limits through the CodexBar CLI arrives in a later phase; boring.notch never stores or copies your tokens or cookies." : {
+
+    },
+    "Sample data, not real usage" : {
+
+    },
+    "Sample scenario" : {
+
     },
     "Select the music source you want to use. You can change this later in the app settings." : {
       "localizations" : {
@@ -20812,6 +20878,9 @@
         }
       }
     },
+    "Stale data. %@" : {
+
+    },
     "Stopped" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -21013,6 +21082,9 @@
           }
         }
       }
+    },
+    "Synthetic fixture values – not your real usage" : {
+
     },
     "System" : {
       "localizations" : {

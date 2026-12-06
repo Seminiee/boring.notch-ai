@@ -130,13 +130,3 @@ final class AIControlCenterController {
         }
     }
 }
-
-/// Lets in-notch buttons open a specific settings pane. `SettingsView` observes `requestedTab`;
-/// @Published replays the current value on subscribe, so a request made before the settings
-/// window exists is still honoured.
-@MainActor
-final class SettingsRouter: ObservableObject {
-    static let shared = SettingsRouter()
-    @Published var requestedTab: String?
-    private init() {}
-}

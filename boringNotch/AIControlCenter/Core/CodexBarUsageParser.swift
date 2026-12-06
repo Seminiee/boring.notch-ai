@@ -62,7 +62,7 @@ enum CodexBarUsageParser {
             // CodexBar 0.85.0 reports CLI argument errors as `"provider": "cli"`. Surface them instead of
             // silently returning nothing.
             if let error = entry["error"] as? [String: Any], (error["kind"] as? String) == "args" {
-                let message = (error["message"] as? String) ?? "argument error"
+                let message = UsageTextSanitizer.sanitize((error["message"] as? String) ?? "argument error")
                 throw QuotaFetchError.invalidResponse("CodexBar rejected the arguments: \(message)")
             }
             return nil
@@ -171,7 +171,8 @@ enum CodexBarUsageParser {
                 if let value = object[key] as? String { parts.append(value) }
             }
         }
-        let message = parts.first { !$0.isEmpty } ?? "Unknown provider error"
+        // Classification may look at the raw text, but only the sanitized form is stored or shown.
+        let message = UsageTextSanitizer.sanitize(parts.first { !$0.isEmpty } ?? "Unknown provider error")
         let haystack = parts.joined(separator: " ").lowercased()
         // 0.85.0 example: "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."
         let authHints = ["auth", "login", "log in", "logged in", "sign in", "signed in", "signin", "credential", "unauthorized", "401", "expired"]
