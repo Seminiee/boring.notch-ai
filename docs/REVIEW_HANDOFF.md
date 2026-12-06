@@ -1,6 +1,6 @@
 # Review Handoff — Phase 0–1
 
-> 상태: **검토 대기 (NOT PASSED)**. Xcode 빌드는 성공했지만 독립 리뷰와 수동 회귀 테스트가 아직이다. Phase 2 진행 금지.
+> 상태: **검토 대기 (NOT PASSED)**. Xcode 빌드와 주요 수동 회귀 테스트는 통과했다. 독립 리뷰(Codex)가 아직이다. Phase 2 진행 금지.
 
 ## 1. 기준
 
@@ -54,13 +54,30 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 - 앱 레이어(`boringNotch/AIControlCenter/**` 전체)는 임시 SwiftPM 패키지(Defaults rev `8192b09`, Swift 5 모드, `-strict-concurrency=targeted`, `SettingsWindowController` 스텁)에서 컴파일했다. 경고 0.
 - 같은 패키지에서 `ImageRenderer`로 렌더링해 레이아웃을 확인했다 (592×132pt, normal / mixed / edge). 첫 렌더에서 창 3개짜리 카드가 높이를 넘쳐서 간격을 줄인 뒤 다시 확인했다.
 
-### 실행하지 못한 것 (PASS 아님)
+### 수동 회귀 테스트 (2026-12-06, 사용자 실행, 커밋 `1b72644`)
+
+`scripts/dev-run.sh`로 실행했다 (LaunchServices로 띄우고 stdout/stderr를 `~/Library/Logs/BoringNotchAI/`에 저장).
+
+| 항목 | 결과 | 비고 |
+|---|---|---|
+| 노치 열기/닫기, 마우스를 떼면 닫힘 | ✅ | Xcode 디버거로 실행한 첫 테스트에서는 잘 닫히지 않고 버벅였다. 스크립트로 실행하자 정상. 디버거 부하가 원인으로 추정하지만 확정은 아님 |
+| 애니메이션 | ✅ | 위와 같음 |
+| 탭 3개 (Home / Shelf / AI) | ✅ | |
+| 음악 (앨범 아트, 재생 컨트롤) | ✅ | 음악 소스가 `Apple Music`이라 처음에는 안 보였다. `Now Playing`으로 바꾼 뒤 정상 (설정 문제, 회귀 아님) |
+| 캘린더 | ✅ | 캘린더 권한 허용 후 정상 (Bundle ID 변경으로 권한을 다시 받아야 함) |
+| Shelf 드래그앤드롭, 자동 전환 | ✅ | |
+| HUD | ✅ | |
+| AI 탭, 새로고침, ⚙ → AI 설정, fixture 시나리오별 상태 화면 | ✅ | |
+| 노치를 닫았다 열면 Home 복귀 | 해당 없음 | 사용자 설정에서 `openLastTabByDefault`가 켜져 있어 마지막 탭으로 열리는 게 원래 동작 |
+
+로그: 원본(`b7611bb`)과 우리 빌드 모두 같은 기존 경고만 출력했다 (설정 창 툴바 크기 경고, `CGImageDestinationFinalize failed for output type 'public.tiff'`). 새 오류는 없다.
+
+### 아직 확인하지 못한 것 (PASS 아님)
 
 | 항목 | 이유 |
 |---|---|
-| 기존 기능 회귀 (음악, 캘린더, Shelf 드래그앤드롭, HUD, 설정, 노치 열기/닫기) | 실제 화면에서 수동 확인 필요 — 사용자 테스트 |
-| 실제 노치 geometry, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 실제 화면에서 수동 확인 필요 — 사용자 테스트 |
-| 실제 CodexBar 출력 비교 | CodexBar 미설치 |
+| VoiceOver, Reduce Motion, 다중 디스플레이, 노치 없는 외부 화면 | 아직 수동 테스트하지 않음 |
+| Shelf 비활성 / `alwaysShowTabs` 꺼짐일 때의 탭 표시 | 아직 수동 테스트하지 않음 |
 
 ## 5. 리뷰어에게 요청하는 중점 사항
 

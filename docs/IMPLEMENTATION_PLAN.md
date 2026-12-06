@@ -40,7 +40,7 @@ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Deb
 
 빌드된 앱 확인: `CFBundleIdentifier = com.seminiee.boringnotch.ai`, `CFBundleDisplayName = Boring Notch AI`, `SUFeedURL` 없음, `SUEnableAutomaticChecks = false`, XPC helper `com.seminiee.boringnotch.ai.BoringNotchXPCHelper`, ad-hoc 서명. (`CFBundleName`은 `Info.plist`의 `$(PRODUCT_NAME)` 값인 "Boring Notch"가 그대로 남음 — 표시에는 영향 없음)
 
-기존 기능 회귀(음악, 캘린더, Shelf, HUD, 설정, 열기/닫기)와 실제 노치 화면 확인은 아직 수동 테스트가 필요하다.
+기존 기능 회귀(음악, 캘린더, Shelf, HUD, 설정, 열기/닫기)는 2026-12-06 사용자 수동 테스트로 확인했다 (`docs/REVIEW_HANDOFF.md` §4).
 
 ## 2. 실제 소스 조사 결과
 
@@ -153,7 +153,7 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 | 앱 레이어 컴파일 | 임시 SwiftPM + Defaults `8192b09`, `-strict-concurrency=targeted` | ✅ 경고 0 |
 | 시각 확인 | `ImageRenderer` PNG (normal / mixed / edge, 592×132pt) | ✅ 레이아웃 확인 (실제 노치 아님) |
 | 전체 Xcode 빌드 | `xcodebuild -scheme boringNotch build` | ✅ 성공, 경고가 원본과 동일 (§1) |
-| 기존 기능 회귀 (음악, 캘린더, Shelf 드롭, HUD, 설정, 열기/닫기) | 실제 Mac에서 수동 확인 | ❌ 미실행 — 사용자 테스트 항목 |
+| 기존 기능 회귀 (음악, 캘린더, Shelf 드롭, HUD, 설정, 열기/닫기) | 실제 Mac에서 수동 확인 | ✅ 2026-12-06 사용자 확인 |
 | 실제 노치 잘림, 클릭 영역, VoiceOver, Reduce Motion, 다중 디스플레이 | 수동 | ❌ 미실행 |
 | CLI 미설치/종료 실패/타임아웃/인증 만료 | Phase 2 (프로세스 러너 + fixture stdout/stderr) | 대기 |
 
@@ -161,7 +161,7 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 
 ## 6. 위험과 미확인 사항
 
-1. **[해결] Xcode 빌드**: 사용자가 `xcodebuild -runFirstLaunch`를 실행한 뒤 원본과 브랜치 모두 빌드에 성공했다. 기존 기능 회귀는 실제 Mac에서 수동 확인이 남아 있다.
+1. **[해결] Xcode 빌드**: 사용자가 `xcodebuild -runFirstLaunch`를 실행한 뒤 원본과 브랜치 모두 빌드에 성공했다. 기존 기능 회귀도 수동 테스트로 확인했다.
 2. **[해결] CodexBar 실측**: 0.85.0을 설치해 실제 출력을 확인했다 (§3.1). 남은 미확인 사항: `--provider all` 출력 형태, Claude 모델별 창(현재 계정에서는 오지 않음).
 3. **Sparkle 자동 업데이트 — 해결 (2026-12-05, 사용자 승인 A안)**: 원본 appcast로 업데이트하면 fork가 원본 앱으로 교체되므로 앱 내 업데이트를 껐다. `SPUStandardUpdaterController(startingUpdater: false)`라서 `canCheckForUpdates`가 false로 유지되고, "Check for Updates…"는 비활성화되며 자동 확인 주기도 실행되지 않는다 (Sparkle 2.x `SPUUpdater.startUpdater:` 소스로 확인). `SUFeedURL`은 제거하고 `SUEnableAutomaticChecks = false`를 추가했다. 원본 변경은 `git fetch upstream`으로 가져온다. Bundle ID도 바꿔서 원본 앱과 설정이 섞이지 않는다. 대신 기존 설정은 초기화되고, Accessibility·캘린더 권한을 다시 허용해야 한다. `.github/workflows/release.yml`, `manual_build.yml`에는 원본 ID가 남아 있지만 fork에서는 사용하지 않는다.
 4. **탭 표시 변경**: AI가 켜져 있으면 Shelf가 비활성이거나 `alwaysShowTabs`가 꺼져 있어도 탭이 보인다. 의도된 동작이지만 기존 사용자 경험과 다르다.
