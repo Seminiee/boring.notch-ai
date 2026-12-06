@@ -253,6 +253,11 @@ enum CodexBarUsageParser {
             }
         }
         let haystack = parts.joined(separator: " ").lowercased()
+        // Timeouts first: "OAuth endpoint timed out" must not read as a sign-in problem
+        // (that would wipe the cached values and pause automatic refresh for an hour).
+        if haystack.contains("timed out") || haystack.contains("timeout") {
+            return .timeout
+        }
         // 0.85.0 example: "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."
         let authHints = ["auth", "login", "log in", "logged in", "sign in", "signed in", "signin", "credential", "unauthorized", "401", "expired"]
         if authHints.contains(where: haystack.contains) {
@@ -260,9 +265,6 @@ enum CodexBarUsageParser {
         }
         if haystack.contains("unsupported") || haystack.contains("not supported") {
             return .unsupported(nil)
-        }
-        if haystack.contains("timed out") || haystack.contains("timeout") {
-            return .timeout
         }
         return .providerFailure("CodexBar reported an error for this provider")
     }

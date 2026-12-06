@@ -179,6 +179,30 @@ final class HelperCancelTests: XCTestCase {
         XCTAssertNotEqual(kill(childPID, 0), 0, "child that ignored SIGTERM must be gone")
     }
 
+    func testNoLeftoverChildAfterANormalExit() throws {
+        // Review round 11: leader prints and exits; a child that ignores SIGTERM keeps stdout open.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("r11-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let marker = dir.appendingPathComponent("child.pid").path
+        let path = dir.appendingPathComponent("cli").path
+        try "#!/bin/bash\n(trap '' TERM; exec /bin/sh -c \"echo \\$\\$ > '\(marker)'; exec sleep 30\") &\nwhile [ ! -s '\(marker)' ]; do sleep 0.05; done\necho done\n".write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+        let runner = CodexBarProcessRunner(requirement: nil, timeout: 20, killGrace: 0.5, homeDirectory: "/tmp")
+        let result = runner.runUsage(providerID: "codex", customPath: path)
+        XCTAssertEqual(result.status, .completed)
+        XCTAssertEqual(String(decoding: result.stdout, as: UTF8.self), "done\n")
+        let childPID = Int32((try String(contentsOfFile: marker, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        XCTAssertGreaterThan(childPID, 0)
+        usleep(200_000)
+        XCTAssertNotEqual(kill(childPID, 0), 0, "nothing from a finished run may keep running")
+    }
+
+    func testTimeoutWordingIsNotTakenForSignIn() {
+        XCTAssertEqual(CodexBarUsageParser.classifyError(["kind": "provider", "message": "OAuth endpoint timed out"]), .timeout)
+        XCTAssertEqual(CodexBarUsageParser.classifyError(["kind": "provider", "message": "Not logged in"]), .authRequired(nil))
+    }
+
     func testCancelOnlyAffectsOlderEpochs() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("r6e-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

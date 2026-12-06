@@ -65,7 +65,11 @@ echo "==> Installing to $DEST"
 if [[ -d "$DEST" ]]; then
     mv "$DEST" "$BACKUP"
 fi
-mv "$STAGE" "$DEST"
+if ! mv "$STAGE" "$DEST"; then
+    echo "Could not move the new build into place." >&2
+    [[ -d "$BACKUP" && ! -e "$DEST" ]] && mv "$BACKUP" "$DEST" && echo "Previous version restored." >&2
+    exit 1
+fi
 
 restore_previous() {
     echo "Restoring the previous version…" >&2

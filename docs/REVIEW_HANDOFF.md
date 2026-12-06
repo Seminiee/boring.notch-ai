@@ -136,6 +136,7 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | 8 | Codex (자동 hook) | `250bddb` | **NOT APPROVED** — P0 0, P1 5, P2 14 | 6회차 P1-3·P1-4 수용. 처리는 아래 "8회차" |
 | 9 | Codex (자동 hook) | `e28d6e3` | **NOT APPROVED** — P0 0, P1 4, P2 11 | 8회차의 서명 재확인·경로 저장·로그·출처 표시 수용. 처리는 아래 "9회차" |
 | 10 | Codex (자동 hook) | `b033dd2` | **NOT APPROVED** — P0 0, P1 4, P2 12 | SHA 전체 대조·provider ID 로그 수용. 처리: 출력 회수 중 취소도 그룹 SIGKILL, 동의 철회 시 캐시 삭제, 하루 지난 값은 날짜 표시, 설치 백업 잔존 시 중단, 단조 시계, 테스트 신호 시점, 문서 머리말. 계정 전환+시간 초과는 사용자 결정 대기, 도구 P1 2건은 할 일 목록 |
+| 11 | Codex (자동 hook) | `e43d223` | **NOT APPROVED** — P0 0, P1 5, P2 11 | 10회차 다수 수용. 처리: 조회가 끝나면 어떤 경우든 그 process group 정리(남은 자식·경쟁 해소), 시간 초과 문구를 로그인 필요보다 먼저 판정, 상단 Synced 날짜 표시, 조회 허용 해제 시 진행 중 결과 무효화, 설치 두 번째 이동 실패 시 복원. 계정 전환 정책은 사용자 결정 대기, 리뷰 도구 P1 3건(새 브랜치 커밋 선택, 여러 줄 인증값, 체크아웃의 지시문 변경)과 나머지 P2는 할 일 목록. 리뷰 반복 중단 여부를 사용자에게 제안한 상태라 push 보류 |
 
 ### 1회차 지적과 처리
 

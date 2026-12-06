@@ -31,6 +31,7 @@ final class AIUsageManager: ObservableObject {
         didSet {
             if !fetchingAllowed {
                 cancelInFlight()
+                generation += 1   // results still on their way are dropped
                 // Consent withdrawn: forget what was read with it (the account may differ next time).
                 if oldValue { states = [:] }
             }

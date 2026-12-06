@@ -309,13 +309,13 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         stdoutHandle.readabilityHandler = nil
         stderrHandle.readabilityHandler = nil
 
-        // A cancel can arrive while the output is still being collected (after the check above):
-        // honour it now so children that ignore SIGTERM are not left running.
+        // A cancel can arrive while the output is still being collected (after the check above).
         let cancelledLate = !cancelled && wasCancelled(pid)
-        if cancelledLate {
-            killpg(pid, SIGKILL)
-            if !exited { exited = waitpid(pid, &waitStatus, 0) == pid }
-        }
+        // Whatever happened, nothing from this run may outlive it: once the run is over (and before
+        // it stops being tracked), finish the whole process group. After a normal exit this only
+        // hits leftovers (e.g. a child still holding stdout); an empty group just returns ESRCH.
+        killpg(pid, SIGKILL)
+        if !exited { exited = waitpid(pid, &waitStatus, 0) == pid }
 
         // Exit code only for a normal exit; a signal is not an exit code (SIGILL=4 ≠ CodexBar's 4).
         let normalExit = exited && (waitStatus & 0x7f) == 0

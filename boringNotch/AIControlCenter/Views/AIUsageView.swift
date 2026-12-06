@@ -138,7 +138,7 @@ struct AIUsageView: View {
     private var syncText: String {
         if manager.isRefreshing { return "Syncing…" }
         if let date = manager.lastSuccessfulRefreshAt {
-            return "Synced \(date.formatted(date: .omitted, time: .shortened))"
+            return "Synced \(AIProviderCard.stamp(date))"
         }
         return "Not synced"
     }
