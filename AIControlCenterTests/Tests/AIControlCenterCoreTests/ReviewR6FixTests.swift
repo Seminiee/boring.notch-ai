@@ -151,7 +151,11 @@ final class HelperCancelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let marker = dir.appendingPathComponent("child.pid").path
         let path = dir.appendingPathComponent("cli").path
-        try "#!/bin/bash\n(trap '' TERM; sleep 30) & echo $! > '\(marker)'\nwait\n".write(toFile: path, atomically: true, encoding: .utf8)
+        // The child writes its own pid only AFTER installing the trap, so the signal is sent to a
+        // child that really ignores SIGTERM.
+        // (bash 3.2 on macOS has no $BASHPID: the ignored SIGTERM survives exec, so the child execs
+        // sh to write its own pid, then execs sleep under the same pid.)
+        try "#!/bin/bash\n(trap '' TERM; exec /bin/sh -c \"echo \\$\\$ > '\(marker)'; exec sleep 30\") &\nwait\n".write(toFile: path, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
         let runner = CodexBarProcessRunner(requirement: nil, timeout: 20, killGrace: 0.5, homeDirectory: "/tmp")
         let done = expectation(description: "run finished")
@@ -162,8 +166,11 @@ final class HelperCancelTests: XCTestCase {
         }
         // Wait until the script is running (macOS may delay a fresh executable).
         let deadline = Date().addingTimeInterval(10)
-        while !FileManager.default.fileExists(atPath: marker) && Date() < deadline { usleep(50_000) }
-        let childPID = Int32((try? String(contentsOfFile: marker, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+        var childPID: Int32 = 0
+        while childPID == 0 && Date() < deadline {   // wait until the pid is fully written
+            childPID = Int32((try? String(contentsOfFile: marker, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+            if childPID == 0 { usleep(50_000) }
+        }
         XCTAssertGreaterThan(childPID, 0)
         runner.cancelAll()
         wait(for: [done], timeout: 8)

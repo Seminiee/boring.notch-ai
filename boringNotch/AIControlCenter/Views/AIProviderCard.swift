@@ -90,7 +90,7 @@ struct AIProviderCard: View {
     private var sourceText: String {
         guard let snapshot = state.snapshot else { return "" }
         let source = snapshot.isFixture ? "sample data" : (snapshot.source ?? "unknown source")
-        return "Source: CodexBar (\(source)) · fetched \(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))"
+        return "Source: CodexBar (\(source)) · fetched \(Self.stamp(snapshot.fetchedAt))"
     }
 
     private var staleText: String {
@@ -103,7 +103,14 @@ struct AIProviderCard: View {
         default: reason = "Stale"
         }
         guard let date = state.lastSuccessAt else { return reason }
-        return "\(reason) · \(date.formatted(date: .omitted, time: .shortened))"
+        return "\(reason) · \(Self.stamp(date))"
+    }
+
+    /// Time only for today; date and time for anything older, so old values look old.
+    static func stamp(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(date: .abbreviated, time: .shortened)
     }
 
     // MARK: Content

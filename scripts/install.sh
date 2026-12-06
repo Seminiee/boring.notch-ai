@@ -47,6 +47,7 @@ echo "==> Verifying the new build's signature…"
 STAGE="/Applications/.Boring Notch AI.installing.app"
 BACKUP="/Applications/.Boring Notch AI.previous.app"
 [[ -e "$STAGE" ]] && { echo "Leftover $STAGE from an earlier run; remove it and retry." >&2; exit 1; }
+[[ -e "$BACKUP" ]] && { echo "Leftover $BACKUP from an interrupted install; check it, remove it and retry." >&2; exit 1; }
 ditto "$BUILT" "$STAGE"
 if ! codesign --verify --deep --strict "$STAGE"; then
     echo "Signature check failed; the installed app was not changed. Staged copy: $STAGE" >&2

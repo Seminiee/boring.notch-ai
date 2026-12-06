@@ -29,7 +29,11 @@ final class AIUsageManager: ObservableObject {
     /// refresh can run), so the app is fail-closed; the default only matters for tests and previews.
     @Published var fetchingAllowed: Bool = true {
         didSet {
-            if !fetchingAllowed { cancelInFlight() }
+            if !fetchingAllowed {
+                cancelInFlight()
+                // Consent withdrawn: forget what was read with it (the account may differ next time).
+                if oldValue { states = [:] }
+            }
         }
     }
     var isFixtureSource: Bool { source.isFixture }

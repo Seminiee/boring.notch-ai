@@ -1,6 +1,6 @@
 # Review Handoff — Phase 0–1
 
-> 상태: **재검토 대기 (NOT PASSED)**. Codex 1회차 검토에서 P1 2건이 나왔고, 1건은 수정·1건은 수용(문서화)했다. 2회차 검토 전까지 Phase 2 진행 금지.
+> 상태 (2026-12-06): **NOT APPROVED (리뷰 10회차)**. Phase 2(실제 CodexBar 연동)와 정식 설치까지 구현·사용 중. 남은 앱 P1은 계정 전환 직후 시간 초과 시 표시 정책(사용자 결정 대기) 1건, 나머지 P1은 리뷰 도구(할 일 목록). 회차별 기록은 §8.
 
 ## 1. 기준
 
@@ -135,6 +135,7 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | 7 | Codex (자동 hook) | `216aeff` | 결과 없음 | 리뷰어가 읽기 전용 환경에서 빌드를 반복하다 30분 제한에 걸려 강제 종료. 지시문에 "정적 검토만" 추가 |
 | 8 | Codex (자동 hook) | `250bddb` | **NOT APPROVED** — P0 0, P1 5, P2 14 | 6회차 P1-3·P1-4 수용. 처리는 아래 "8회차" |
 | 9 | Codex (자동 hook) | `e28d6e3` | **NOT APPROVED** — P0 0, P1 4, P2 11 | 8회차의 서명 재확인·경로 저장·로그·출처 표시 수용. 처리는 아래 "9회차" |
+| 10 | Codex (자동 hook) | `b033dd2` | **NOT APPROVED** — P0 0, P1 4, P2 12 | SHA 전체 대조·provider ID 로그 수용. 처리: 출력 회수 중 취소도 그룹 SIGKILL, 동의 철회 시 캐시 삭제, 하루 지난 값은 날짜 표시, 설치 백업 잔존 시 중단, 단조 시계, 테스트 신호 시점, 문서 머리말. 계정 전환+시간 초과는 사용자 결정 대기, 도구 P1 2건은 할 일 목록 |
 
 ### 1회차 지적과 처리
 

@@ -271,7 +271,9 @@ final class CodexBarProcessRunner: @unchecked Sendable {
             }
         }
 
-        let deadline = Date().addingTimeInterval(timeoutOverride ?? timeout)
+        // Monotonic time (not the wall clock, which the user or NTP can move).
+        let now = { ProcessInfo.processInfo.systemUptime }
+        let deadline = now() + (timeoutOverride ?? timeout)
         var waitStatus: Int32 = 0
         var exited = false
         var timedOut = false
@@ -281,7 +283,7 @@ final class CodexBarProcessRunner: @unchecked Sendable {
             if r == pid || (r == -1 && errno != EINTR) { exited = r == pid; break }
             if collector.stdoutOverLimit { tooLarge = true; break }
             if wasCancelled(pid) { break }
-            if Date() >= deadline { timedOut = true; break }
+            if now() >= deadline { timedOut = true; break }
             usleep(50_000)
         }
         let cancelled = wasCancelled(pid)
@@ -289,8 +291,8 @@ final class CodexBarProcessRunner: @unchecked Sendable {
             // The whole group: CodexBarCLI and anything it started. Even if the leader has already
             // exited (e.g. on a cancel's SIGTERM), children that ignore SIGTERM must still go.
             killpg(pid, SIGTERM)
-            let graceEnd = Date().addingTimeInterval(killGrace)
-            while !exited && Date() < graceEnd {
+            let graceEnd = now() + killGrace
+            while !exited && now() < graceEnd {
                 if waitpid(pid, &waitStatus, WNOHANG) == pid { exited = true; break }
                 usleep(50_000)
             }
@@ -307,10 +309,18 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         stdoutHandle.readabilityHandler = nil
         stderrHandle.readabilityHandler = nil
 
+        // A cancel can arrive while the output is still being collected (after the check above):
+        // honour it now so children that ignore SIGTERM are not left running.
+        let cancelledLate = !cancelled && wasCancelled(pid)
+        if cancelledLate {
+            killpg(pid, SIGKILL)
+            if !exited { exited = waitpid(pid, &waitStatus, 0) == pid }
+        }
+
         // Exit code only for a normal exit; a signal is not an exit code (SIGILL=4 ≠ CodexBar's 4).
         let normalExit = exited && (waitStatus & 0x7f) == 0
         let exitCode: Int32 = normalExit ? (waitStatus >> 8) & 0xff : -1
-        if cancelled { return CodexBarRunResult(status: .cancelled, exitCode: exitCode, stdout: Data()) }
+        if cancelled || cancelledLate { return CodexBarRunResult(status: .cancelled, exitCode: exitCode, stdout: Data()) }
         if timedOut { return CodexBarRunResult(status: .timedOut, exitCode: exitCode, stdout: Data()) }
         if tooLarge || collector.stdoutOverLimit {
             return CodexBarRunResult(status: .outputTooLarge, exitCode: exitCode, stdout: Data())
