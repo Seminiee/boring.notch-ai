@@ -142,6 +142,8 @@ struct ProviderUsageState: Equatable, Sendable {
     var lastError: QuotaFetchError?
     var isRefreshing: Bool = false
     var lastAttemptAt: Date?
+    /// Local time of the last accepted snapshot (the snapshot's own `fetchedAt` comes from the source).
+    var succeededAt: Date?
 
     var lastSuccessAt: Date? { snapshot?.fetchedAt }
 

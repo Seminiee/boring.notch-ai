@@ -62,8 +62,8 @@ enum CodexBarUsageParser {
             // CodexBar 0.85.0 reports CLI argument errors as `"provider": "cli"`. Surface them instead of
             // silently returning nothing.
             if let error = entry["error"] as? [String: Any], (error["kind"] as? String) == "args" {
-                let message = UsageTextSanitizer.sanitize((error["message"] as? String) ?? "argument error")
-                throw QuotaFetchError.invalidResponse("CodexBar rejected the arguments: \(message)")
+                // Fixed text only: provider-supplied messages are never stored (see classifyError).
+                throw QuotaFetchError.invalidResponse("CodexBar rejected the command arguments")
             }
             return nil
         }
@@ -80,14 +80,24 @@ enum CodexBarUsageParser {
         let labels = (entry["rateWindowLabels"] as? [String: Any]) ?? (usage["rateWindowLabels"] as? [String: Any]) ?? [:]
         var windows: [QuotaWindow] = []
         for key in ["primary", "secondary", "tertiary"] {
-            guard let raw = usage[key] as? [String: Any] else { continue }
+            guard let value = usage[key], !(value is NSNull) else { continue }
+            // A window that is present but not an object means the shape changed. Fail this provider
+            // instead of returning an emptier "successful" snapshot that would replace good cached data.
+            guard let raw = value as? [String: Any] else {
+                return .failure(provider, .invalidResponse("Unexpected \(key) window shape"))
+            }
             windows.append(parseWindow(id: key, raw: raw, labelOverride: labels[key] as? String))
         }
         // Antigravity (0.85.0): `extraRateWindows: [{title, window: {...}, id}]`. The source id is opaque
         // and possibly account-specific, so it is not kept; a positional id is used instead.
-        if let extras = usage["extraRateWindows"] as? [Any] {
+        if let extrasValue = usage["extraRateWindows"], !(extrasValue is NSNull) {
+            guard let extras = extrasValue as? [Any] else {
+                return .failure(provider, .invalidResponse("Unexpected extra window list shape"))
+            }
             for (index, item) in extras.enumerated() {
-                guard let extra = item as? [String: Any], let raw = extra["window"] as? [String: Any] else { continue }
+                guard let extra = item as? [String: Any], let raw = extra["window"] as? [String: Any] else {
+                    return .failure(provider, .invalidResponse("Unexpected extra window shape"))
+                }
                 windows.append(parseWindow(id: "extra-\(index)", raw: raw, labelOverride: extra["title"] as? String))
             }
         }
@@ -101,7 +111,7 @@ enum CodexBarUsageParser {
             provider: provider,
             // Intentionally NOT using accountEmail / accountOrganization: identifying data stays out of the UI and logs.
             accountLabel: nil,
-            planLabel: plan.map(formatPlan),
+            planLabel: plan.map { String(formatPlan(UsageTextSanitizer.sanitize($0)).prefix(20)) },
             source: entry["source"] as? String,
             fetchedAt: fetchedAt,
             windows: windows,
@@ -116,7 +126,9 @@ enum CodexBarUsageParser {
         let minutes = intValue(raw["windowMinutes"])
         let remaining = doubleValue(raw["usedPercent"]).flatMap(remainingFraction(fromUsedPercent:))
         let resetAt = (raw["resetsAt"] as? String).flatMap(parseDate)
-        let label = labelOverride.flatMap { $0.isEmpty ? nil : $0 } ?? defaultLabel(id: id, minutes: minutes)
+        // Labels come from the external tool, so they go through the sanitizer and a short length cap.
+        let cleanLabel = labelOverride.map { String(UsageTextSanitizer.sanitize($0).prefix(40)) }
+        let label = cleanLabel.flatMap { $0.isEmpty ? nil : $0 } ?? defaultLabel(id: id, minutes: minutes)
         return QuotaWindow(
             id: id,
             label: label,
@@ -158,11 +170,12 @@ enum CodexBarUsageParser {
 
     // MARK: - Errors
 
-    /// The `usage` error payload shape is not documented. Accept a string or an object with
-    /// `message`/`kind`/`code`, and classify conservatively.
+    /// Classifies a CodexBar error payload (0.85.0: `{kind, code, message}`; a bare string is also accepted).
+    ///
+    /// Privacy: the provider-supplied text is used ONLY to pick the category and is then discarded.
+    /// Stored errors carry fixed, app-authored text, so nothing the external tool prints (e-mails,
+    /// tokens, paths in any format) can reach state, the UI or logs. (Codex review round 2, P1-2.)
     static func classifyError(_ error: Any) -> QuotaFetchError {
-        // `parts[0]` is what the user sees, so the human-readable `message` goes first;
-        // `kind`/`code`/`type` only help classification (0.85.0: kind = "provider" | "args").
         var parts: [String] = []
         if let text = error as? String {
             parts.append(text)
@@ -171,18 +184,19 @@ enum CodexBarUsageParser {
                 if let value = object[key] as? String { parts.append(value) }
             }
         }
-        // Classification may look at the raw text, but only the sanitized form is stored or shown.
-        let message = UsageTextSanitizer.sanitize(parts.first { !$0.isEmpty } ?? "Unknown provider error")
         let haystack = parts.joined(separator: " ").lowercased()
         // 0.85.0 example: "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."
         let authHints = ["auth", "login", "log in", "logged in", "sign in", "signed in", "signin", "credential", "unauthorized", "401", "expired"]
         if authHints.contains(where: haystack.contains) {
-            return .authRequired(message)
+            return .authRequired(nil)
         }
         if haystack.contains("unsupported") || haystack.contains("not supported") {
-            return .unsupported(message)
+            return .unsupported(nil)
         }
-        return .providerFailure(message)
+        if haystack.contains("timed out") || haystack.contains("timeout") {
+            return .timeout
+        }
+        return .providerFailure("CodexBar reported an error for this provider")
     }
 
     // MARK: - Primitive helpers

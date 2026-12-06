@@ -19,8 +19,8 @@ enum UsageTextSanitizer {
         (#"/(Users|home)/[^/\s"']+"#, "~"),
         // "Bearer <token>"
         (#"\bBearer\s+\S+"#, "Bearer <redacted>"),
-        // key=value / key: value for secret-looking keys
-        (#"\b(token|access_token|refresh_token|api[_-]?key|secret|password|cookie|session(?:key)?)\b\s*[:=]\s*\S+"#, "$1=<redacted>"),
+        // key=value / key: value / "key":"value" for secret-looking keys (quotes optional on both sides)
+        (#"\b(token|access_token|refresh_token|id_token|api[_-]?key|secret|client_secret|password|cookie|session(?:key|_key|_token)?)\b["']?\s*[:=]\s*["']?[^"'\s,;}]+["']?"#, "$1=<redacted>"),
         // provider key prefixes (sk-…, sk-ant-…, ghp_…, AIza…)
         (#"\b(sk-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{20,})"#, "<redacted>"),
         // long opaque runs (JWTs, base64, hex ids)

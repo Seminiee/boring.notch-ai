@@ -42,10 +42,12 @@ $ cd AIControlCenterTests && swift test
 Test Suite 'AIUsageManagerTests'      Executed 10 tests, with 0 failures
 Test Suite 'CodexBarUsageParserTests' Executed 15 tests, with 0 failures
 Test Suite 'UsageFormattingTests'     Executed 5 tests, with 0 failures
-Test Suite 'UsageTextSanitizerTests'  Executed 5 tests, with 0 failures   # 리뷰 1회차 수정
+Test Suite 'UsageTextSanitizerTests'  Executed 6 tests, with 0 failures   # 리뷰 1·2회차 수정
 Test Suite 'CancelledRefreshTests'    Executed 2 tests, with 0 failures   # 리뷰 1회차 수정
 Test Suite 'SettingsRouterTests'      Executed 2 tests, with 0 failures   # 리뷰 1회차 수정
-Test Suite 'All tests'                Executed 39 tests, with 0 failures (0 unexpected)
+Test Suite 'MalformedWindowTests'     Executed 4 tests, with 0 failures   # 리뷰 2회차 수정
+Test Suite 'LastSyncedTimeTests'      Executed 2 tests, with 0 failures   # 리뷰 2회차 수정
+Test Suite 'All tests'                Executed 46 tests, with 0 failures (0 unexpected)
 
 $ swift build -Xswiftc -strict-concurrency=complete   # Core
 (경고/오류 0)
@@ -92,22 +94,24 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 
 리뷰 결과는 P0(치명) / P1(중대) / P2(개선)로 분류하고 파일·라인과 재현 방법을 적어 달라. P0/P1이 남아 있으면 Phase 2로 넘어가지 않는다.
 
-## 6. Codex 검토 실행 방법 (사용자 실행)
+## 6. Codex 검토 실행 방법 (자동)
 
-`codex-cli 0.169.0`이 설치되어 있고 `review`, `exec` 하위 명령을 지원한다. 로그인 상태는 확인하지 않았다 (계정 관리는 사용자 몫).
+2026-12-06부터 사용자 요청으로 자동화했다. Claude가 `feature/*` 같은 main 이외 브랜치를 `git push`하면:
 
-```bash
-cd /path/to/boring.notch
-codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOFF.md, then review the uncommitted diff vs b7611bb ..."
-```
+1. Claude Code의 PostToolUse hook(`.claude/settings.local.json`, 개인 설정이라 git 제외)이 `scripts/codex-review-hook.sh`를 백그라운드로 실행한다 (`asyncRewake`, 제한 30분). `--dry-run` push는 제외.
+2. `scripts/codex-review.sh`가 `codex exec -s read-only`로 `scripts/codex-review-prompt.md`의 지시를 실행한다. 리뷰어는 파일을 수정할 수 없다. 동시 실행은 잠금 파일로 막는다.
+3. 보고서는 `~/Library/Logs/BoringNotchAI/reviews/review-<시각>-<sha>.md`(`latest.md`)에 저장되고, hook이 Claude를 깨워 보고서를 전달한다.
+4. Claude는 각 지적을 코드로 검증하고 수정한 뒤 이 문서 §8에 회차를 기록하고 다시 push한다 → 다음 회차가 자동으로 시작된다.
 
-`codex review`의 base는 `b7611bb`(또는 `upstream/main`)로 지정한다.
+보고서 마지막 줄은 `VERDICT: APPROVED` 또는 `VERDICT: NOT APPROVED (P0=…, P1=…, P2=…)` 형식이다. 리뷰어가 실제로 실행되지 않았거나 보고서가 없으면 승인으로 기록하지 않는다.
+
+수동으로 한 번 돌릴 때: `scripts/codex-review.sh`
 
 ## 7. 미해결 문제
 
 - [해결] Xcode 빌드 기준선 확보. 신규 폴더가 타깃에 빠져 있던 문제(pbxproj)를 수정함.
-- [Phase 2 차단] CodexBar 미설치 → 실제 스키마 미검증.
-- [해결] Sparkle 앱 내 업데이트 비활성화 + Bundle ID `com.seminiee.boringnotch.ai`로 변경 (사용자 승인). Xcode 빌드로는 아직 검증하지 못함.
+- [해결] CodexBar 0.85.0 설치 및 실제 출력 확인 (`docs/IMPLEMENTATION_PLAN.md` §3.1).
+- [해결] Sparkle 앱 내 업데이트 비활성화 + Bundle ID `com.seminiee.boringnotch.ai`로 변경 (사용자 승인). Xcode 빌드와 빌드 결과물로 확인함.
 - [결정 필요] AI 기능 기본 활성화(`true`)와 그로 인한 탭 바 표시 변경을 유지할지.
 
 ## 8. 리뷰 기록
@@ -115,7 +119,8 @@ codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOF
 | 회차 | 리뷰어 | 대상 | 결과 | 비고 |
 |---|---|---|---|---|
 | 1 | Codex (`codex exec -s read-only`, 2026-12-06) | `b7611bb...3bc0328` | **NOT APPROVED** — P0 0, P1 2, P2 8 | 리뷰어가 기존 XCTest 30개 통과를 직접 확인. Xcode 빌드·수동 테스트는 리뷰어가 실행하지 않음 |
-| 2 | (미실행) | 1회차 수정 이후 | — | 재검토 필요 |
+| 2 | Codex (`codex exec -s read-only`, 2026-12-06, 사용자 실행) | `b7611bb...711eb65` | **NOT APPROVED** — P0 0, P1 1 (1회차 P1-2 수정 불충분), P2 8 (1회차 보완 4 + 신규 4) | 리뷰어가 XCTest 39개 통과를 직접 확인 |
+| 3 | Codex (자동 hook) | 2회차 수정 이후 | — | 자동 실행 예정 |
 
 ### 1회차 지적과 처리
 
@@ -133,5 +138,21 @@ codex review   # 또는: codex exec "Read REQUIREMENTS.md and docs/REVIEW_HANDOF
 | P2-6 | `manual_build.yml`이 예전 Bundle ID를 사용 | **수정.** `com.seminiee.boringnotch.ai`로 변경 (fork에서 Actions는 사용하지 않음). |
 | P2-7 | `dev-run.sh` 로그의 커밋 정보가 실행한 앱과 무관하고, 경로가 그대로 기록됨 | **수정.** 외부 앱이면 `n/a (external app)`, 기본 빌드면 "checkout HEAD (빌드 시점 미검증)"으로 표기. 경로의 홈 폴더는 `~`로 표기. |
 | P2-8 | 문서의 테스트 개수가 예전 값 | **수정.** 이 문서 §4 갱신. |
+
+### 2회차 지적과 처리
+
+모든 지적은 코드에서 사실로 확인했다. 리뷰어는 1회차 P1-1, P2-1, P2-2, P2-3, P2-4의 처리를 수용했다.
+
+| # | 지적 | 처리 |
+|---|---|---|
+| 1회차 P1-2 (미해결) | `{"access_token":"fixture123"}`처럼 따옴표로 감싼 키는 정규식을 빠져나감 | **수정 (방식 변경).** 파서는 CodexBar가 보낸 오류 문구를 분류에만 쓰고 **저장하지 않는다.** 저장되는 오류는 앱이 정한 고정 문구뿐이다 (`authRequired(nil)`, `"CodexBar reported an error for this provider"` 등). 정규식 정리기도 따옴표 형식을 잡도록 보강해 보조 방어선으로 유지. 외부에서 온 창 이름·요금제 이름도 정리기를 거치고 길이를 제한한다. 테스트 3개. |
+| 1회차 P2-5 (부분) | 예전 빌드에서 켜 둔 자동 업데이트 값이 "켜진 채 비활성화"로 보임 | **수정.** 업데이터가 꺼져 있으면 두 토글을 꺼짐으로 표시. |
+| 1회차 P2-6 (부분) | 워크플로 기본 입력 `main`에는 아직 예전 Bundle ID | **수용.** 이 브랜치가 main에 합쳐지면 해결된다. fork에서 Actions는 쓰지 않는다. |
+| 1회차 P2-7 (부분) | 인자 없이 실행하면 다른 체크아웃의 DerivedData 빌드를 고를 수 있음 | **수정.** DerivedData의 `info.plist` `WorkspacePath`가 이 저장소의 프로젝트인 폴더만 고른다. |
+| 1회차 P2-8 (부분) | 구현 계획 §5의 파서 테스트 수가 예전 값 | **수정.** |
+| 신규 P2-1 | AI를 끄면 화면은 Home인데 `currentView`가 `.ai`로 남아 탭 선택이 어긋남 | **수정.** AI를 끌 때 `currentView`가 `.ai`면 `.home`으로 바꾼다 (`AIControlCenterController`). |
+| 신규 P2-2 | 성공한 서비스를 끄면 "Synced" 시각이 남음 | **수정.** 마지막 동기화 시각을 서비스별 로컬 성공 시각(`succeededAt`) 중 켜져 있는 서비스의 최댓값으로 계산한다. 리뷰어의 재현 절차를 그대로 테스트로 추가. |
+| 신규 P2-3 | 형식이 깨진 창(`"primary":"invalid"`)이 빈 성공 응답이 되어 정상 캐시를 덮어씀 | **수정.** 창 값이 있는데 객체가 아니면 해당 provider를 `invalidResponse`로 실패 처리 → 이전 값은 stale로 유지. `null`은 계속 허용. 테스트 4개. |
+| 신규 P2-4 | 개발 실행 로그에 앱이 출력한 절대 경로가 남음 | **완화.** 로그는 이 Mac에만 두고 권한을 600(폴더 700)으로 제한. `scripts/dev-run.sh --show`가 홈 경로와 이메일을 가려서 보여주며, Claude는 이 명령으로만 로그를 읽는다. 원본 로그 자체를 가리지는 않는다 (앱 출력 경로를 가로채야 해서). |
 
 리뷰어가 언급한 작업 트리의 `Localizable.xcstrings` 변경은 Xcode가 빌드 중 새 UI 문구를 자동 추가한 것으로, 이번 수정과 함께 커밋했다. `project.pbxproj`의 변경은 Xcode가 항목 순서를 정렬한 것뿐이다.

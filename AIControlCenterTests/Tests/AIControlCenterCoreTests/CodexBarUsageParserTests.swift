@@ -79,7 +79,7 @@ final class CodexBarUsageParserTests: XCTestCase {
         guard case .snapshot = results[0] else { return XCTFail("codex should succeed") }
         guard case .failure(_, .authRequired) = results[1] else { return XCTFail("claude should need auth: \(results[1])") }
         guard case .failure(_, .providerFailure(let msg)) = results[2] else { return XCTFail("antigravity should fail: \(results[2])") }
-        XCTAssertEqual(msg, "Quota endpoint returned 500")
+        XCTAssertEqual(msg, "CodexBar reported an error for this provider", "provider text is never stored")
     }
 
     func testMalformedJSONThrows() throws {
@@ -131,13 +131,13 @@ final class CodexBarUsageParserTests: XCTestCase {
         XCTAssertEqual(try CodexBarUsageParser.parse(fixture("cb085_gemini_not_logged_in")), [])
         // The real 0.85.0 error object still serves as the reference for auth classification.
         let error: [String: Any] = ["kind": "provider", "code": 1, "message": "Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."]
-        XCTAssertEqual(CodexBarUsageParser.classifyError(error), .authRequired("Not logged in to Gemini. Run 'gemini' in Terminal to authenticate."))
+        XCTAssertEqual(CodexBarUsageParser.classifyError(error), .authRequired(nil))
     }
 
     func testCB085ArgsErrorIsSurfaced() throws {
         XCTAssertThrowsError(try CodexBarUsageParser.parse(fixture("cb085_args_error"))) { error in
             guard case QuotaFetchError.invalidResponse(let message) = error else { return XCTFail("\(error)") }
-            XCTAssertTrue(message.contains("unknown provider"), message)
+            XCTAssertEqual(message, "CodexBar rejected the command arguments")
         }
     }
 

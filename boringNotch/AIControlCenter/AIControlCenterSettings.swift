@@ -116,6 +116,11 @@ final class AIControlCenterController {
             manager.startAutoRefresh(interval: Defaults[.aiRefreshInterval].duration)
         } else {
             manager.shutdown()
+            // Keep the selected tab consistent with what is shown: the AI tab disappears, so do not
+            // leave `currentView` on `.ai` (ContentView would show Home with no tab selected).
+            if BoringViewCoordinator.shared.currentView == .ai {
+                BoringViewCoordinator.shared.currentView = .home
+            }
         }
     }
 

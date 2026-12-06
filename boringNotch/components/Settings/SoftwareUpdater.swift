@@ -51,13 +51,21 @@ struct UpdaterSettingsView: View {
 
     var body: some View {
         Section {
-            Toggle("Automatically check for updates", isOn: $automaticallyChecksForUpdates)
+            // When the updater is not running, show both toggles as off: a stored "on" from an earlier
+            // build would otherwise look active while nothing ever checks.
+            Toggle("Automatically check for updates", isOn: Binding(
+                get: { updaterState.canCheckForUpdates && automaticallyChecksForUpdates },
+                set: { automaticallyChecksForUpdates = $0 }
+            ))
                 .onChange(of: automaticallyChecksForUpdates) { _, newValue in
                     updater.automaticallyChecksForUpdates = newValue
                 }
                 .disabled(!updaterState.canCheckForUpdates)
 
-            Toggle("Automatically download updates", isOn: $automaticallyDownloadsUpdates)
+            Toggle("Automatically download updates", isOn: Binding(
+                get: { updaterState.canCheckForUpdates && automaticallyDownloadsUpdates },
+                set: { automaticallyDownloadsUpdates = $0 }
+            ))
                 .disabled(!automaticallyChecksForUpdates || !updaterState.canCheckForUpdates)
                 .onChange(of: automaticallyDownloadsUpdates) { _, newValue in
                     updater.automaticallyDownloadsUpdates = newValue

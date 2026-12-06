@@ -29,20 +29,34 @@ final class UsageTextSanitizerTests: XCTestCase {
         XCTAssertTrue(clean.hasSuffix("…"))
     }
 
-    func testParserStoresOnlySanitizedErrorText() throws {
-        let json = #"[{"provider":"claude","error":{"kind":"provider","code":1,"message":"Session expired for someone@example.com (sessionKey=sk-ant-sid01-SECRETSECRETSECRET)"}}]"#
-        let results = try CodexBarUsageParser.parse(Data(json.utf8))
-        guard case .failure(.claude, .authRequired(let message?))? = results.first else { return XCTFail("\(results)") }
-        XCTAssertFalse(message.contains("someone@example.com"), message)
-        XCTAssertFalse(message.contains("SECRETSECRET"), message)
+    func testParserNeverStoresProviderErrorText() throws {
+        // Review round 2, P1-2: the JSON-quoted secret below slipped past the old regex.
+        let cases = [
+            #"Request failed: {"access_token":"fixture123"}"#,
+            "Session expired for someone@example.com (sessionKey=sk-ant-sid01-SECRETSECRETSECRET)",
+            "boom at /Users/jane/private/file.json",
+        ]
+        for message in cases {
+            let payload: [[String: Any]] = [["provider": "claude", "error": ["kind": "provider", "code": 1, "message": message]]]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let results = try CodexBarUsageParser.parse(data)
+            guard case .failure(.claude, let error)? = results.first else { return XCTFail("\(results)") }
+            let stored = String(describing: error)
+            for secret in ["fixture123", "someone@example.com", "SECRETSECRET", "jane"] {
+                XCTAssertFalse(stored.contains(secret), "\(secret) leaked: \(stored)")
+            }
+        }
     }
 
-    func testArgsErrorMessageIsSanitized() {
+    func testArgsErrorTextIsFixed() {
         let json = #"[{"provider":"cli","error":{"kind":"args","code":1,"message":"bad flag near /Users/jane/secret"}}]"#
         XCTAssertThrowsError(try CodexBarUsageParser.parse(Data(json.utf8))) { error in
-            guard case QuotaFetchError.invalidResponse(let message) = error else { return XCTFail("\(error)") }
-            XCTAssertFalse(message.contains("jane"), message)
+            XCTAssertEqual(error as? QuotaFetchError, .invalidResponse("CodexBar rejected the command arguments"))
         }
+    }
+
+    func testJSONQuotedSecretsAreRedactedBySanitizerToo() {
+        XCTAssertFalse(UsageTextSanitizer.sanitize(#"{"access_token":"fixture123"}"#).contains("fixture123"))
     }
 
     func testQuotaFetchErrorSanitized() {

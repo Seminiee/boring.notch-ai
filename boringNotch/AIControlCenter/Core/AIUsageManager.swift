@@ -15,8 +15,11 @@ final class AIUsageManager: ObservableObject {
     @Published private(set) var states: [AIProvider: ProviderUsageState] = [:]
     @Published private(set) var enabledProviders: [AIProvider]
     @Published private(set) var isRefreshing: Bool = false
-    /// Completion time of the last refresh cycle in which at least one provider succeeded.
-    @Published private(set) var lastSuccessfulRefreshAt: Date?
+    /// Latest local success time among the currently enabled providers. Derived, so disabling a
+    /// provider or switching sources can never leave a "Synced" time that no visible card backs.
+    var lastSuccessfulRefreshAt: Date? {
+        enabledProviders.compactMap { states[$0]?.succeededAt }.max()
+    }
 
     private(set) var source: QuotaProvider
     var isFixtureSource: Bool { source.isFixture }
@@ -46,7 +49,6 @@ final class AIUsageManager: ObservableObject {
         generation += 1
         source = newSource
         states = [:]
-        lastSuccessfulRefreshAt = nil
     }
 
     func setEnabledProviders(_ providers: [AIProvider]) {
@@ -82,7 +84,7 @@ final class AIUsageManager: ObservableObject {
         isRefreshing = !providers.isEmpty
 
         let task = Task { [weak self] in
-            let anySucceeded = await withTaskGroup(of: (AIProvider, Result<UsageSnapshot, QuotaFetchError>).self, returning: Bool.self) { group in
+            await withTaskGroup(of: (AIProvider, Result<UsageSnapshot, QuotaFetchError>).self) { group in
                 for provider in providers {
                     group.addTask {
                         do {
@@ -97,15 +99,11 @@ final class AIUsageManager: ObservableObject {
                         }
                     }
                 }
-                var anySuccess = false
                 for await (provider, result) in group {
-                    if self?.apply(result, for: provider, generation: generation) == true {
-                        anySuccess = true
-                    }
+                    self?.apply(result, for: provider, generation: generation)
                 }
-                return anySuccess
             }
-            self?.finishRefresh(generation: generation, anySuccess: anySucceeded)
+            self?.finishRefresh(generation: generation)
         }
         refreshTask = task
         return task
@@ -127,6 +125,7 @@ final class AIUsageManager: ObservableObject {
             }
             state.snapshot = snapshot
             state.lastError = nil
+            state.succeededAt = now()
             succeeded = true
         case .failure(.cancelled):
             // A cancelled attempt says nothing about the data: keep the previous snapshot AND the
@@ -140,12 +139,10 @@ final class AIUsageManager: ObservableObject {
         return succeeded
     }
 
-    private func finishRefresh(generation: Int, anySuccess: Bool) {
+    private func finishRefresh(generation: Int) {
         guard generation == self.generation else { return }
         refreshTask = nil
         isRefreshing = false
-        // Only a success in THIS cycle moves the "last synced" time forward.
-        if anySuccess { lastSuccessfulRefreshAt = now() }
     }
 
     private func cancelInFlight() {

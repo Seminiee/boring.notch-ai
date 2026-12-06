@@ -147,9 +147,10 @@ AIControlCenterTests/           # SwiftPM 테스트 하네스 (Sources/AIControl
 
 | 범위 | 방법 | 상태 |
 |---|---|---|
-| 파서: 0/18/20/72/100%, nil, 범위 밖 값·NaN·bool, 여러 창, 서로 다른 reset 시각, 잘못된 timestamp, 잘린 JSON, usage 누락, 배열 + 부분 오류, 알 수 없는 provider | `AIControlCenterTests` XCTest | ✅ 10 tests |
+| 파서: 0/18/20/72/100%, nil, 범위 밖 값·NaN·bool, 여러 창, 서로 다른 reset 시각, 잘못된 timestamp, 잘린 JSON, usage 누락, 배열 + 부분 오류, 알 수 없는 provider, CodexBar 0.85.0 실측 형태 | `AIControlCenterTests` XCTest | ✅ 15 tests |
 | 포맷: %, 내림, 경고 기준, 카운트다운, 접근성 문구 | XCTest | ✅ 5 tests |
 | 매니저: 전체 성공, provider별 독립 실패, stale 유지, 중복 갱신 합치기, 소스 변경 중 늦은 응답 폐기, provider 비활성화, provider 불일치 거부, shutdown, 자동 갱신 시작·중지, fixture 시나리오 | XCTest | ✅ 10 tests |
+| Codex 리뷰 회귀 테스트 (1·2회차 지적 재현) | `ReviewR1FixTests`, `ReviewR2FixTests` | ✅ 16 tests (전체 46개는 `docs/REVIEW_HANDOFF.md` §4) |
 | 앱 레이어 컴파일 | 임시 SwiftPM + Defaults `8192b09`, `-strict-concurrency=targeted` | ✅ 경고 0 |
 | 시각 확인 | `ImageRenderer` PNG (normal / mixed / edge, 592×132pt) | ✅ 레이아웃 확인 (실제 노치 아님) |
 | 전체 Xcode 빌드 | `xcodebuild -scheme boringNotch build` | ✅ 성공, 경고가 원본과 동일 (§1) |
