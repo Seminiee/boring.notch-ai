@@ -134,20 +134,36 @@ enum CodexBarUsageParser {
         return knownSources.contains(value) ? value : nil
     }
 
-    /// External display text (window labels, plan names) is accepted only in a plain shape:
-    /// starts with a letter; letters, digits, spaces and `.()+-` only; no word that looks like a
-    /// token (10+ characters mixing letters and digits). Anything else returns nil and the caller
-    /// falls back to its own default text. This is an allowlist, not a redaction.
+    /// External display text (window labels, plan names) is accepted only in a plain shape,
+    /// otherwise nil and the caller uses its own default text. This is an allowlist, not a redaction:
+    /// - at most 4 words separated by single spaces, total length <= `maxLength`;
+    /// - every word (optionally wrapped in parentheses) is EITHER letters only, with optional
+    ///   inner hyphens ("Session", "Gemini", "beta", "Pro-Max"), at most 16 letters per part,
+    ///   OR a plain number/version ("4", "2.5").
+    /// A word that mixes letters and digits ("sk-test12345", "abc123", "v2") is never accepted,
+    /// whatever its length, so token-like values cannot pass.
     static func plainDisplayText(_ raw: String, maxLength: Int) -> String? {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        // No line breaks or tabs anywhere (ICU `$` would otherwise accept "Session\n").
         guard !text.isEmpty, text.count <= maxLength,
-              text.range(of: #"^[A-Za-z][A-Za-z0-9 .()+\-]*$"#, options: .regularExpression) != nil
-        else { return nil }
-        let words = text.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." })
-        let tokenLike = words.contains { word in
-            word.count >= 10 && word.contains(where: \.isNumber) && word.contains(where: \.isLetter)
+              text.rangeOfCharacter(from: .newlines) == nil, !text.contains("\t") else { return nil }
+        let words = text.components(separatedBy: " ")
+        guard words.count <= 4 else { return nil }
+        let letterWord = #"^[A-Za-z]{1,16}(-[A-Za-z]{1,16})*$"#
+        let numberWord = #"^[0-9]{1,4}(\.[0-9]{1,4})*$"#
+        for word in words {
+            var core = Substring(word)
+            if core.hasPrefix("("), core.hasSuffix(")"), core.count > 2 {
+                core = core.dropFirst().dropLast()
+            }
+            let w = String(core)
+            let ok = w.range(of: letterWord, options: .regularExpression) != nil
+                || w.range(of: numberWord, options: .regularExpression) != nil
+            if !ok { return nil }
         }
-        return tokenLike ? nil : text
+        // The first word must be a letter word (labels start with a name, not a number).
+        guard words[0].first.map({ $0.isLetter || $0 == "(" }) == true else { return nil }
+        return text
     }
 
     // MARK: - Window

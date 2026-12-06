@@ -18,11 +18,13 @@ enum UsageTextSanitizer {
         // e-mail addresses
         (#"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}"#, "<email>"),
         // HTTP-style credential headers: drop the whole value
-        (#"\b(set-cookie|cookie|proxy-authorization|authorization)\b\s*:.*$"#, "$1: <redacted>"),
+        // (plain "Cookie: …" or JSON-quoted "\"Cookie\":\"…\""; the rest of the line is dropped)
+        (#"(?:\\*["'])?\b(set-cookie|cookie|proxy-authorization|authorization)\b(?:\\*["'])?\s*[:=].*$"#, "$1: <redacted>"),
         // "Bearer <token>"
         (#"\bBearer\s+\S+"#, "Bearer <redacted>"),
         // key=value / key: value / "key":"value" for secret-looking keys (quotes optional on both sides)
-        (#"\b(access_token|refresh_token|id_token|client_secret|api[_\-]?key|token|secret|password|passwd|cookie|session(?:key|_key|_token|id)?|sid)\b["']?\s*[:=]\s*["']?[^"'\s,;}&]+["']?"#, "$1=<redacted>"),
+        // (also compound names like DB_PASSWORD / accessToken, and whole quoted values)
+        (#"\b([A-Za-z0-9_\-]*(?:access_?token|refresh_?token|id_?token|client_?secret|api[_\-]?key|token|secret|password|passwd|cookie|session(?:key|_key|_token|id)?|sid))(?:\\*["'])?\s*[:=]\s*(?:\\*"[^"\\]*(?:\\.[^"\\]*)*\\*"|\\*'[^']*\\*'|[^"'\s,;}&]+)"#, "$1=<redacted>"),
         // provider key prefixes (sk-…, sk-ant-…, ghp_…, AIza…)
         (#"\b(sk-[A-Za-z0-9_\-]{6,}|ghp_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{20,})"#, "<redacted>"),
         // an absolute path and everything after it ("Asia/Seoul", "1/2" are not paths)

@@ -9,9 +9,10 @@ while (my $line = <STDIN>) {
     chomp(my $l = $line);
     my $eol = ($line =~ /\n\z/) ? "\n" : "";
     $l =~ s/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/<email>/g;
-    $l =~ s/\b(set-cookie|cookie|proxy-authorization|authorization)\b\s*:.*$/$1: <redacted>/gi;
+    # credential headers, plain ("Cookie: …") or JSON-quoted ("\"Cookie\":\"…\""): drop the rest of the line
+    $l =~ s/(?:\\*["'])?\b(set-cookie|cookie|proxy-authorization|authorization)\b(?:\\*["'])?\s*[:=].*$/$1: <redacted>/gi;
     $l =~ s/\bBearer\s+\S+/Bearer <redacted>/gi;
-    $l =~ s/\b(access_token|refresh_token|id_token|client_secret|api[_\-]?key|token|secret|password|passwd|cookie|session(?:key|_key|_token|id)?|sid)\b["']?\s*[:=]\s*["']?[^"'\s,;}&]+["']?/$1=<redacted>/gi;
+    $l =~ s/\b([A-Za-z0-9_\-]*(?:access_?token|refresh_?token|id_?token|client_?secret|api[_\-]?key|token|secret|password|passwd|cookie|session(?:key|_key|_token|id)?|sid))(?:\\*["'])?\s*[:=]\s*(?:\\*"[^"\\]*(?:\\.[^"\\]*)*\\*"|\\*'[^']*\\*'|[^"'\s,;}&]+)/$1=<redacted>/gi;
     $l =~ s/\b(sk-[A-Za-z0-9_\-]{6,}|ghp_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{20,})/<redacted>/g;
     $l =~ s{(?<![A-Za-z0-9._\-])~?/(?=[^\s/]).*$}{<path…>};
     $l =~ s{[A-Za-z0-9_\-+/=.]{32,}}{<redacted>}g;

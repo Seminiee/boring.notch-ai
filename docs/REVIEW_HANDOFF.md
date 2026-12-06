@@ -130,7 +130,8 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | 2 | Codex (`codex exec -s read-only`, 2026-12-06, 사용자 실행) | `b7611bb...711eb65` | **NOT APPROVED** — P0 0, P1 1 (1회차 P1-2 수정 불충분), P2 8 (1회차 보완 4 + 신규 4) | 리뷰어가 XCTest 39개 통과를 직접 확인 |
 | 3 | Codex (자동 hook, 첫 자동 실행) | `b7611bb...67be91d` | **NOT APPROVED** — P0 0, P1 2, P2 5 | 2회차 지적 8건 수용, 1건(P2-4 로그 경로) 이월. 리뷰어가 XCTest 46개 통과를 직접 확인 |
 | 4 | Codex (자동 hook) | `9c93d75` | **NOT APPROVED** — P0 0, P1 3, P2 4 | 3회차 지적 4건 수용, 3건 수정 불충분 |
-| 5 | Codex (자동 hook) | 4회차 수정 이후 | — | 자동 실행 예정 |
+| 5 | Codex (자동 hook) | `8201397` | **NOT APPROVED** — P0 0, P1 3, P2 4 (새 기준 적용 시에도 P1 3: 커밋 선택·앱 라벨·보고서 전달) | 기준 분리 결정 전 실행 |
+| 6 | Codex (자동 hook, 새 심각도 기준) | 5회차 수정 이후 | — | 자동 실행 예정 |
 
 ### 1회차 지적과 처리
 
@@ -196,5 +197,28 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | P2-4 (신규) | 헤더가 AI 설정 변경을 직접 관찰하지 않음 | **수정.** `BoringHeader`가 `@Default(.aiControlCenterEnabled)`, `@Default(.boringShelf)`로 관찰. |
 
 참고: `dev-run.sh`에서 백그라운드 셸 안의 `rm` 사용을 Claude Code 안전 검사가 막아서, 통로 파일은 다음 실행 때 `find … -type p -delete`로 정리하는 방식으로 바꿨다.
+
+### 5회차 지적과 처리
+
+push 전에 자체 검토 에이전트로 한 번 더 검토했다 (새 작업 방식). 그 결과도 함께 반영했다.
+
+| # | 지적 | 처리 |
+|---|---|---|
+| P1-1 | `--porcelain` 출력 누락, 새 브랜치 경쟁 상황에서 다른 커밋 선택 | **수정.** 일반·porcelain 출력을 모두 읽고, 원격 추적 ref의 reflog에서 이번 push 항목(`old..new` 일치, 새 브랜치는 생성 항목)으로 커밋을 확정. 판단 불가면 알림. 임시 원격 저장소에 실제 push 16가지로 확인 (경쟁 상황 포함). |
+| P1-2 | `sk-test12345` 같은 짧은 토큰이 창·요금제 이름에 남음 | **수정 (규칙 반전).** 단어마다 글자만 또는 숫자(버전)만 허용, 섞인 단어는 길이와 무관하게 거부. 줄바꿈·탭도 거부. |
+| P1-3 | 최종 보고서가 정제 없이 저장·hook으로 전달 | **수정.** Codex 원본은 임시 폴더에만 두고, 저장소 경로를 상대 경로로 바꾸고 `redact.pl`을 거친 것만 저장·전달. |
+| P2-1 | pid 없는 잠금 미복구 | **수정.** 2분이 지나면 정리. |
+| P2-2 | JSON 쿠키 헤더 값 일부 잔존 | **수정.** 따옴표·이스케이프된 따옴표로 감싼 헤더 이름도 잡고 줄 끝까지 지움. 자체 검토에서 나온 복합 키(`DB_PASSWORD`, `accessToken`)와 따옴표 값 전체도 함께 처리. |
+| P2-3 | 판정 형식 검사 부족, 빈 보고서가 재리뷰를 막음 | **수정.** 마지막 줄이 정확한 형식이어야 하고, 완료 보고서는 첫 줄 `reviewed-commit` 표시가 있어야 인정. 미완성은 모두 `.incomplete.md`. |
+| P2-4 | 샘플 데이터 오류 카드가 실제 조치를 안내 | **수정.** 샘플 모드에서는 "Simulated state in sample data. No action needed." |
+
+**우선순위 조정 (2026-12-06, 사용자):** 목표는 커스텀 앱을 매일 쓰는 것이고, 리뷰 자동화는 보조 도구다. 앞으로 로컬 개발 도구(`scripts/**`) 지적은 작업이 실제로 막히거나 금방 고칠 수 있을 때만 고치고, 나머지는 아래 목록에 남긴다. 앱 코드 P0/P1은 계속 다음 단계를 막는다.
+
+**리뷰 도구 할 일 목록 (다음 단계를 막지 않음):**
+- 삭제됐다가 다시 만든 원격 브랜치 push 시 예전 생성 항목을 고를 수 있음 (reflog 시각 기준으로 좁히기)
+- `git push … | tail -n 5`처럼 파이프 뒤의 `-n`을 dry-run으로 오인 (명령을 토큰 단위로 해석)
+- 두 대기자가 같은 죽은 잠금을 동시에 정리하는 경쟁
+- 7자리 SHA 접두사로 보고서 매칭, 강제 갱신된 태그의 불필요한 알림, `git -C d push`는 hook 미발동
+- 혼합 문자·숫자 요금제 이름(`Max 20x`)은 배지가 표시되지 않음 (앱 표시 손실, 보안 영향 없음)
 
 리뷰어가 언급한 작업 트리의 `Localizable.xcstrings` 변경은 Xcode가 빌드 중 새 UI 문구를 자동 추가한 것으로, 이번 수정과 함께 커밋했다. `project.pbxproj`의 변경은 Xcode가 항목 순서를 정렬한 것뿐이다.

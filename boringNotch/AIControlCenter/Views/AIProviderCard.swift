@@ -11,6 +11,8 @@ private let maxVisibleWindows = 3
 struct AIProviderCard: View {
     let provider: AIProvider
     let state: ProviderUsageState
+    /// Sample (fixture) data: failure states are simulated, so no real action is suggested.
+    var isSample: Bool = false
 
     var body: some View {
         // Re-render every 30s so countdowns stay current without a manager refresh.
@@ -153,7 +155,7 @@ struct AIProviderCard: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AITheme.primaryText)
                 .lineLimit(1)
-            Text(detail)
+            Text(isSample ? "Simulated state in sample data. No action needed." : detail)
                 .font(.system(size: 10))
                 .foregroundStyle(AITheme.secondaryText)
                 .lineLimit(3)

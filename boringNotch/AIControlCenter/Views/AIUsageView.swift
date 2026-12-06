@@ -32,7 +32,7 @@ struct AIUsageView: View {
             } else {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(manager.enabledProviders) { provider in
-                        AIProviderCard(provider: provider, state: manager.state(for: provider))
+                        AIProviderCard(provider: provider, state: manager.state(for: provider), isSample: manager.isFixtureSource)
                     }
                 }
                 .frame(maxHeight: .infinity)
