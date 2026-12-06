@@ -37,8 +37,12 @@ if [[ "${1:-}" == "--check" ]]; then
     # A saved COMPLETE report: not *.incomplete.md, first line is the reviewed-commit marker
     # written only on success, and the last non-empty line is a valid VERDICT.
     f="${2:?report path}"
+    want="${3:-}"   # optional full SHA the report must be for
     [[ "$f" != *.incomplete.md ]] || exit 1
     head -1 "$f" 2>/dev/null | grep -q -E '^<!-- reviewed-commit: [0-9a-f]{40} -->$' || exit 1
+    if [[ -n "$want" ]]; then
+        head -1 "$f" | grep -q -F "<!-- reviewed-commit: $want -->" || exit 1
+    fi
     is_complete_report "$f" || exit 1
     exit 0
 fi

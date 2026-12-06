@@ -144,6 +144,34 @@ final class HelperCancelTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
     }
 
+    func testCancelKillsChildrenEvenIfTheLeaderExitsFirst() throws {
+        // Review round 9: leader obeys SIGTERM, child ignores it → the child must still be killed.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("r9-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let marker = dir.appendingPathComponent("child.pid").path
+        let path = dir.appendingPathComponent("cli").path
+        try "#!/bin/bash\n(trap '' TERM; sleep 30) & echo $! > '\(marker)'\nwait\n".write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+        let runner = CodexBarProcessRunner(requirement: nil, timeout: 20, killGrace: 0.5, homeDirectory: "/tmp")
+        let done = expectation(description: "run finished")
+        var status: CodexBarRunStatus?
+        DispatchQueue.global().async {
+            status = runner.runUsage(providerID: "codex", customPath: path).status
+            done.fulfill()
+        }
+        // Wait until the script is running (macOS may delay a fresh executable).
+        let deadline = Date().addingTimeInterval(10)
+        while !FileManager.default.fileExists(atPath: marker) && Date() < deadline { usleep(50_000) }
+        let childPID = Int32((try? String(contentsOfFile: marker, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+        XCTAssertGreaterThan(childPID, 0)
+        runner.cancelAll()
+        wait(for: [done], timeout: 8)
+        XCTAssertEqual(status, .cancelled)
+        usleep(200_000)
+        XCTAssertNotEqual(kill(childPID, 0), 0, "child that ignored SIGTERM must be gone")
+    }
+
     func testCancelOnlyAffectsOlderEpochs() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("r6e-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

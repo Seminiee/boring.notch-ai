@@ -148,7 +148,7 @@ already_reviewed() {
     local f
     for f in "$OUT_DIR"/review-*-"${1:0:7}".md; do
         [[ -e "$f" ]] || continue
-        "$REPO/scripts/codex-review.sh" --check "$f" && return 0
+        "$REPO/scripts/codex-review.sh" --check "$f" "$1" && return 0   # full SHA must match
     done
     return 1
 }

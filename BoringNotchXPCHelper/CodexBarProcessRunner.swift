@@ -285,14 +285,16 @@ final class CodexBarProcessRunner: @unchecked Sendable {
             usleep(50_000)
         }
         let cancelled = wasCancelled(pid)
-        if !exited && (timedOut || tooLarge || cancelled) {
-            killpg(pid, SIGTERM)   // the whole group: CodexBarCLI and anything it started
+        if timedOut || tooLarge || cancelled {
+            // The whole group: CodexBarCLI and anything it started. Even if the leader has already
+            // exited (e.g. on a cancel's SIGTERM), children that ignore SIGTERM must still go.
+            killpg(pid, SIGTERM)
             let graceEnd = Date().addingTimeInterval(killGrace)
-            while Date() < graceEnd {
+            while !exited && Date() < graceEnd {
                 if waitpid(pid, &waitStatus, WNOHANG) == pid { exited = true; break }
                 usleep(50_000)
             }
-            // Children may ignore SIGTERM even when the leader exits: always finish the group.
+            if exited { usleep(UInt32(min(killGrace, 0.5) * 1_000_000)) }   // let children react to SIGTERM
             killpg(pid, SIGKILL)
             if !exited {
                 exited = waitpid(pid, &waitStatus, 0) == pid

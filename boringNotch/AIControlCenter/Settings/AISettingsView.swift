@@ -83,7 +83,7 @@ struct AISettingsView: View {
                 Text("Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run.")
             }
             .onAppear {
-                pathDraft = codexBarPath
+                pathDraft = Self.abbreviatingHome(codexBarPath)
                 checkCodexBar(candidate: codexBarPath)
             }
             .disabled(!enabled)
@@ -93,6 +93,12 @@ struct AISettingsView: View {
 }
 
 extension AISettingsView {
+    /// Shows the home folder as "~" (the runner expands it again).
+    static func abbreviatingHome(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
     /// Verifies `candidate` and saves it only if it is a verified CodexBarCLI (or empty = default
     /// locations). A failed path is not saved, so the working path stays in use.
     private func checkCodexBar(candidate: String) {
@@ -103,11 +109,15 @@ extension AISettingsView {
         Task { @MainActor in
             let version = await XPCHelperClient.shared.codexBarVersion(executablePath: path.isEmpty ? nil : path)
             guard token == checkToken else { return }   // a newer check started meanwhile
-            if let version {
+            if path.isEmpty {
+                // Clearing the field always returns to the standard install locations.
+                if !codexBarPath.isEmpty { codexBarPath = "" }
+                codexBarStatus = version.map { "\($0) · verified" } ?? "Not found"
+            } else if let version {
                 codexBarStatus = "\(version) · verified"
                 if codexBarPath != path { codexBarPath = path }
             } else {
-                codexBarStatus = path.isEmpty ? "Not found" : "Not found (path not saved)"
+                codexBarStatus = "Not found (path not saved)"
             }
         }
     }

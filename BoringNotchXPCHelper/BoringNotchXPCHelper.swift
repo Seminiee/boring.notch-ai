@@ -21,7 +21,9 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         DispatchQueue.global(qos: .utility).async {
             let started = Date()
             let result = runner.runUsage(providerID: providerID, customPath: executablePath, epoch: epoch)
-            Self.recordRun(providerID: providerID, result: result, seconds: Date().timeIntervalSince(started))
+            // Only the three known ids are logged as-is; anything else (rejected anyway) as "invalid".
+            let loggedID = CodexBarProcessRunner.allowedProviders.contains(providerID) ? providerID : "invalid"
+            Self.recordRun(providerID: loggedID, result: result, seconds: Date().timeIntervalSince(started))
             reply(result.stdout, result.exitCode, result.status.rawValue)
         }
     }

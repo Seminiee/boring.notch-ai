@@ -78,7 +78,11 @@ restore_previous() {
 
 echo "==> Installed $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$DEST/Contents/Info.plist") from $(git -C "$REPO" rev-parse --short HEAD)"
 if [[ "$LAUNCH" == 1 ]]; then
-    open "$DEST"
+    if ! open "$DEST"; then
+        echo "Could not launch $DEST." >&2
+        restore_previous
+        exit 1
+    fi
     sleep 5
     if ! pgrep -f "/Boring Notch AI\.app/Contents/MacOS/Boring Notch" >/dev/null; then
         echo "The app quit right after launch. See ~/Library/Logs/DiagnosticReports/Boring Notch-*.ips" >&2
