@@ -67,10 +67,13 @@ final class AIUsageManager: ObservableObject {
     /// Starts a refresh of all enabled providers. Calls while a refresh is running are coalesced
     /// into the running one (returns the same task).
     @discardableResult
-    func refresh() -> Task<Void, Never> {
+    func refresh(manual: Bool = true) -> Task<Void, Never> {
         if let running = refreshTask { return running }
 
-        let providers = enabledProviders
+        // Rule 10 (docs/PHASE2_DESIGN.md): automatic refreshes leave providers that need sign-in or
+        // whose tool is missing alone for `quietPeriod`, so CodexBar is not asked again and again
+        // (and cannot trigger repeated login prompts). A manual refresh always asks every provider.
+        let providers = manual ? enabledProviders : enabledProviders.filter { !shouldSkipAutomatically($0) }
         let source = self.source
         let generation = self.generation
         let startedAt = now()
@@ -145,6 +148,20 @@ final class AIUsageManager: ObservableObject {
         isRefreshing = false
     }
 
+    /// How long automatic refreshes skip a provider that needs sign-in or is unavailable.
+    var quietPeriod: TimeInterval = 60 * 60
+
+    private func shouldSkipAutomatically(_ provider: AIProvider) -> Bool {
+        let state = self.state(for: provider)
+        guard let attempted = state.lastAttemptAt else { return false }
+        switch state.lastError {
+        case .authRequired?, .cliNotInstalled?, .unsupported?:
+            return now().timeIntervalSince(attempted) < quietPeriod
+        default:
+            return false
+        }
+    }
+
     private func cancelInFlight() {
         refreshTask?.cancel()
         refreshTask = nil
@@ -164,7 +181,7 @@ final class AIUsageManager: ObservableObject {
         autoRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                await self.refresh().value
+                await self.refresh(manual: false).value
                 do {
                     try await Task.sleep(for: interval)
                 } catch {

@@ -6,6 +6,7 @@
 //  controller that wires settings into `AIUsageManager`.
 //
 
+import AppKit
 import Combine
 import Defaults
 import Foundation
@@ -22,13 +23,16 @@ enum AIRefreshInterval: Int, CaseIterable, Defaults.Serializable, Identifiable {
 }
 
 /// Which data source feeds the AI page.
-/// Phase 1 ships only `.fixture`. The CodexBar CLI source is added in Phase 2 after review.
 enum AIDataSource: String, CaseIterable, Defaults.Serializable {
+    /// Real usage through the CodexBar CLI (run by the XPC helper). Default.
+    case codexBar
+    /// Synthetic values for previews and UI checks; always labelled SAMPLE DATA.
     case fixture
 
     var displayName: String {
         switch self {
-        case .fixture: return "Sample data (fixture)"
+        case .codexBar: return "CodexBar (real usage)"
+        case .fixture: return "Sample data"
         }
     }
 }
@@ -41,7 +45,9 @@ extension Defaults.Keys {
     static let aiProviderClaudeEnabled = Key<Bool>("aiProviderClaudeEnabled", default: true)
     static let aiProviderAntigravityEnabled = Key<Bool>("aiProviderAntigravityEnabled", default: true)
     static let aiRefreshInterval = Key<AIRefreshInterval>("aiRefreshInterval", default: .fifteen)
-    static let aiDataSource = Key<AIDataSource>("aiDataSource", default: .fixture)
+    static let aiDataSource = Key<AIDataSource>("aiDataSource", default: .codexBar)
+    /// Optional CodexBarCLI path; empty = standard install locations. The helper verifies the signature.
+    static let aiCodexBarPath = Key<String>("aiCodexBarPath", default: "")
     static let aiFixtureScenario = Key<FixtureScenario>("aiFixtureScenario", default: .normal)
 }
 
@@ -90,7 +96,7 @@ final class AIControlCenterController {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(keys: .aiDataSource, .aiFixtureScenario, options: [])
+        Defaults.publisher(keys: .aiDataSource, .aiFixtureScenario, .aiCodexBarPath, options: [])
             .sink { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
@@ -104,8 +110,34 @@ final class AIControlCenterController {
             .sink { [weak self] _ in Task { @MainActor in self?.applyEnabledState() } }
             .store(in: &cancellables)
 
+        // Rule 11 (docs/PHASE2_DESIGN.md): pause around sleep; resume 10 s after wake.
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.publisher(for: NSWorkspace.willSleepNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.wakeTask?.cancel()
+                    self?.manager.shutdown()
+                }
+            }
+            .store(in: &cancellables)
+        workspace.publisher(for: NSWorkspace.didWakeNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.wakeTask?.cancel()
+                    self.wakeTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(10))
+                        guard !Task.isCancelled else { return }
+                        self?.applyEnabledState()
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
         applyEnabledState()
     }
+
+    private var wakeTask: Task<Void, Never>?
 
     func stop() {
         manager.shutdown()
@@ -130,6 +162,9 @@ final class AIControlCenterController {
 
     private static func makeSource() -> QuotaProvider {
         switch Defaults[.aiDataSource] {
+        case .codexBar:
+            let path = Defaults[.aiCodexBarPath].trimmingCharacters(in: .whitespacesAndNewlines)
+            return CodexBarQuotaProvider(executablePath: path.isEmpty ? nil : path)
         case .fixture:
             return FixtureQuotaProvider(scenario: Defaults[.aiFixtureScenario])
         }

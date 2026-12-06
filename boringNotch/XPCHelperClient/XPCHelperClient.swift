@@ -241,6 +241,35 @@ final class XPCHelperClient: NSObject {
             return false
         }
     }
+
+    // MARK: - AI Control Center (fork): CodexBar CLI, run by the unsandboxed helper
+
+    /// Raw CLI result; the app interprets it (CodexBarResultInterpreter). Throws if XPC fails.
+    nonisolated func runCodexBarUsage(providerID: String, executablePath: String?) async throws -> (stdout: Data, exitCode: Int32, status: Int) {
+        let service = await MainActor.run {
+            ensureRemoteService()
+        }
+        return try await service.withContinuation { service, continuation in
+            service.runCodexBarUsage(providerID, executablePath: executablePath) { stdout, exitCode, status in
+                continuation.resume(returning: (stdout ?? Data(), exitCode, status))
+            }
+        }
+    }
+
+    nonisolated func codexBarVersion(executablePath: String?) async -> String? {
+        do {
+            let service = await MainActor.run {
+                ensureRemoteService()
+            }
+            return try await service.withContinuation { service, continuation in
+                service.codexBarVersion(executablePath) { version in
+                    continuation.resume(returning: version)
+                }
+            }
+        } catch {
+            return nil
+        }
+    }
 }
 
 extension Notification.Name {

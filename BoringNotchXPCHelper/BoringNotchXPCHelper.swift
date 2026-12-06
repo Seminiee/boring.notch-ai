@@ -11,6 +11,25 @@ import IOKit
 import CoreGraphics
 
 class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
+
+    // MARK: - AI Control Center (fork)
+
+    private let codexBarRunner = CodexBarProcessRunner()
+
+    @objc func runCodexBarUsage(_ providerID: String, executablePath: String?, with reply: @escaping (Data?, Int32, Int) -> Void) {
+        let runner = codexBarRunner
+        DispatchQueue.global(qos: .utility).async {
+            let result = runner.runUsage(providerID: providerID, customPath: executablePath)
+            reply(result.stdout, result.exitCode, result.status.rawValue)
+        }
+    }
+
+    @objc func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void) {
+        let runner = codexBarRunner
+        DispatchQueue.global(qos: .utility).async {
+            reply(runner.version(customPath: executablePath))
+        }
+    }
     
     @objc func isAccessibilityAuthorized(with reply: @escaping (Bool) -> Void) {
         reply(AXIsProcessTrusted())

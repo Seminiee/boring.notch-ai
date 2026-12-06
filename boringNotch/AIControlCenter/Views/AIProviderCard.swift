@@ -82,9 +82,18 @@ struct AIProviderCard: View {
         }
     }
 
+    /// Why the shown values are old: the reason is visible on the badge, not only in a tooltip.
     private var staleText: String {
-        guard let date = state.lastSuccessAt else { return "Stale" }
-        return "Stale · \(date.formatted(date: .omitted, time: .shortened))"
+        let reason: String
+        switch state.lastError {
+        case .authRequired?: reason = "Sign-in needed"
+        case .cliNotInstalled?: reason = "CodexBar not found"
+        case .unsupported?: reason = "Not available"
+        case .timeout?: reason = "Timed out"
+        default: reason = "Stale"
+        }
+        guard let date = state.lastSuccessAt else { return reason }
+        return "\(reason) · \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     // MARK: Content
@@ -106,18 +115,18 @@ struct AIProviderCard: View {
         case .authRequired:
             message(icon: "person.crop.circle.badge.exclamationmark",
                     title: "Sign-in required",
-                    detail: "Sign in with CodexBar or the \(provider.displayName) CLI.")
+                    detail: "Sign in to \(provider.displayName) on this Mac; CodexBar reuses that login.")
         case .unavailable:
             message(icon: "shippingbox",
-                    title: "CodexBar not installed",
-                    detail: "Install the CodexBar CLI. See AI settings.")
+                    title: "CodexBar not found",
+                    detail: "Install CodexBar or set its path in AI settings.")
         case .unsupported:
             message(icon: "minus.circle",
                     title: "N/A",
                     detail: "This source does not report limits for \(provider.displayName).")
         case .error:
             message(icon: "exclamationmark.triangle",
-                    title: "Couldn't load usage",
+                    title: state.lastError == .timeout ? "Timed out" : "Couldn't read usage",
                     detail: errorDescription(state.lastError) ?? "Unknown error")
         }
     }

@@ -20,6 +20,11 @@ import Foundation
     func isScreenBrightnessAvailable(with reply: @escaping (Bool) -> Void)
     func currentScreenBrightness(with reply: @escaping (NSNumber?) -> Void)
     func setScreenBrightness(_ value: Float, with reply: @escaping (Bool) -> Void)
+    // AI Control Center (fork): run the CodexBar CLI outside the app sandbox.
+    // reply(stdout, exitCode, CodexBarRunStatus raw value). See docs/PHASE2_DESIGN.md.
+    func runCodexBarUsage(_ providerID: String, executablePath: String?, with reply: @escaping (Data?, Int32, Int) -> Void)
+    // reply(version string such as "CodexBar 0.85.0", or nil if not found / not verified)
+    func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void)
 }
 
 /*

@@ -9,9 +9,11 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "AIControlCenterCore", path: "Sources/AIControlCenterCore"),
+        // BoringNotchXPCHelper/CodexBarProcessRunner.swift (symlinked): the helper's CLI runner.
+        .target(name: "HelperRunner", path: "Sources/HelperRunner"),
         .testTarget(
             name: "AIControlCenterCoreTests",
-            dependencies: ["AIControlCenterCore"],
+            dependencies: ["AIControlCenterCore", "HelperRunner"],
             resources: [.copy("Fixtures")]
         ),
     ],
