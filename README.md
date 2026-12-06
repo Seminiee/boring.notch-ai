@@ -2,10 +2,77 @@
 > **This is an unofficial fork of [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch).**
 > It is not affiliated with or endorsed by TheBoredTeam. All credit for boring.notch goes to its original authors.
 >
-> **Changes in this fork (since 2026-12-05):** adds an *AI Control Center* tab to the open notch that shows
-> Codex / Claude / Antigravity usage limits (via the [CodexBar](https://github.com/steipete/CodexBar) CLI; currently
-> sample data only). New code lives in `boringNotch/AIControlCenter/`; see `docs/IMPLEMENTATION_PLAN.md`.
-> Licensed under GPL-3.0 like the original. Please report bugs in this fork here, not upstream.
+> **Changes in this fork (since 2026-12-05):** adds an *AI Control Center* tab to the open notch that shows the
+> real remaining Codex / Claude / Antigravity usage limits, read through the [CodexBar](https://github.com/steipete/CodexBar)
+> CLI. New code lives in `boringNotch/AIControlCenter/`; design notes in `docs/`. In-app updates are disabled so the
+> original app's update feed cannot replace this build. Licensed under GPL-3.0 like the original.
+> Please report bugs in this fork here, not upstream. **Install instructions (Korean): [이 fork 설치하기](#이-fork-설치하기-macos).**
+
+## 이 fork 설치하기 (macOS)
+
+이 fork는 미리 빌드된 앱을 배포하지 않습니다. 아래처럼 직접 빌드해서 설치합니다 (약 2분).
+
+### 준비물
+
+| 항목 | 설명 |
+|---|---|
+| macOS 14 이상 | 노치가 있는 MacBook 권장 (노치가 없는 화면에서도 동작) |
+| Xcode | App Store에서 설치 후 한 번 실행하거나 터미널에서 `sudo xcodebuild -runFirstLaunch` |
+| [CodexBar](https://github.com/steipete/CodexBar/releases) | `/Applications`에 설치. AI 사용량은 CodexBar가 읽어 옵니다 |
+| 각 서비스 로그인 | 사용량을 보고 싶은 서비스에 이 Mac에서 로그인: Codex CLI(`codex login`), Claude(claude.ai 또는 Claude Code), Antigravity. CodexBar가 그 로그인을 재사용하며, 이 앱은 토큰이나 쿠키를 저장·복사하지 않습니다 |
+
+### 설치
+
+```bash
+git clone https://github.com/Seminiee/boring.notch-ai.git
+cd boring.notch-ai
+git switch feature/ai-control-center   # main에 합쳐지기 전까지
+scripts/install.sh
+```
+
+`scripts/install.sh`는 다음을 합니다.
+
+1. Release 빌드 (Apple 개발자 계정 없이 이 Mac 전용 임시 서명)
+2. 실행 중인 Boring Notch 종료
+3. `/Applications/Boring Notch AI.app`에 설치 (원본 boring.notch 앱은 건드리지 않음)
+4. 서명 확인 후 실행, 바로 종료되면 오류로 알림
+
+### 처음 실행한 뒤
+
+- 온보딩에서 손쉬운 사용(HUD용)과 캘린더 권한을 허용합니다.
+- 설정 → **General → Launch at login**을 켜면 로그인할 때 자동으로 실행됩니다.
+- 설정 → **AI**에서 `CodexBar 0.85.0 · verified`처럼 표시되는지 확인합니다. 노치를 열고 게이지 아이콘 탭에서 서비스별 남은 한도와 초기화까지 남은 시간을 봅니다.
+- 사용량은 15분마다 자동으로 갱신되고(설정에서 5/10/15/30분), ↻ 버튼으로 바로 갱신할 수 있습니다.
+
+### 업데이트
+
+```bash
+cd boring.notch-ai
+git pull
+scripts/install.sh
+```
+
+앱 안의 "업데이트 확인"은 꺼져 있습니다. 원본 앱의 업데이트로 이 빌드가 덮어써지는 것을 막기 위해서입니다. 임시 서명이라 재설치 후 macOS가 손쉬운 사용·캘린더 권한을 다시 물을 수 있습니다.
+
+### 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| 카드에 `CodexBar not found` | CodexBar가 `/Applications`에 있는지, 설정 → AI → Check. 다른 위치면 경로 입력 (CodexBar 개발자 서명이 있는 파일만 실행됨) |
+| `Sign-in needed` / `Sign-in required` | 그 서비스에 이 Mac에서 로그인했는지. 로그인 후 ↻ (자동 갱신은 로그인 필요 상태인 서비스를 1시간 쉬어 로그인 창이 반복되지 않게 함) |
+| `Timed out` | CodexBar가 60초 안에 응답하지 않음. 잠시 후 ↻ |
+| 실행하자마자 앱이 꺼짐 | `scripts/install.sh`로 다시 설치 (Xcode에서 Release로 직접 빌드하면 임시 서명 + Hardened Runtime 때문에 내장 프레임워크 로드가 거부됨) |
+| 자세한 진단 | `~/Library/Logs/BoringNotchAI/helper-runs.log`: 서비스별 조회 결과·걸린 시간만 기록 (출력 내용·계정 정보는 기록하지 않음) |
+
+### 삭제
+
+앱을 종료하고 `/Applications/Boring Notch AI.app`을 휴지통으로 옮깁니다. 설정까지 지우려면 `~/Library/Containers/com.seminiee.boringnotch.ai`도 삭제합니다.
+
+### 개발자용
+
+- AI 코어 테스트: `cd AIControlCenterTests && swift test`
+- 로그를 파일로 남기며 개발 빌드 실행: `scripts/dev-run.sh` (`--show`로 가린 로그 보기)
+- 원본 저장소 변경 가져오기: `git fetch upstream && git merge upstream/main`
 
 <h1 align="center">
   <br>
