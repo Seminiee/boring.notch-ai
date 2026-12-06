@@ -114,7 +114,15 @@ for raw in text.splitlines():
     if branch == "main":
         continue
     if remote is None:
-        out.append(f"UNRESOLVED ? {branch} {summary}")
+        # The "To <url>" line can be cut off (e.g. `git push 2>&1 | tail -1`). Accept the push only
+        # if exactly one remote's reflog has this exact update.
+        hits = {(r, resolve(r, branch, summary)) for r in set(remotes.values())}
+        hits = {(r, sha) for r, sha in hits if sha}
+        if len(hits) == 1:
+            r, sha = hits.pop()
+            out.append(f"REVIEW {r} {branch} {sha}")
+        else:
+            out.append(f"UNRESOLVED ? {branch} {summary}")
         continue
     sha = resolve(remote, branch, summary)
     out.append(f"REVIEW {remote} {branch} {sha}" if sha else f"UNRESOLVED {remote} {branch} {summary}")
