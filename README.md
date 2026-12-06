@@ -41,7 +41,9 @@ scripts/install.sh
 
 - 온보딩에서 손쉬운 사용(HUD용)과 캘린더 권한을 허용합니다.
 - 노치를 열고 게이지 아이콘(AI) 탭에서 **Allow**를 한 번 누릅니다. 이 동의 전에는 사용량을 조회하지 않습니다 (CodexBar가 이 Mac의 로그인 정보를 읽기 때문). 설정 → AI에서 언제든 끌 수 있습니다.
-- 처음 조회할 때 macOS가 "다른 앱의 데이터 접근"이나 키체인 사용을 물을 수 있습니다. CodexBar가 브라우저 로그인(Claude)·앱 데이터(Antigravity)를 읽기 위한 것이라 허용해야 해당 서비스 값이 나옵니다. 이 앱이 남기는 로그(`~/Library/Logs/BoringNotchAI/`)는 권한을 요구하지 않습니다.
+- 처음 조회할 때 macOS가 권한을 물을 수 있습니다. 모두 CodexBar가 로그인 정보를 읽기 위한 것이고, 창에는 CodexBar를 실행한 "Boring Notch AI" 이름으로 표시됩니다. 이 앱이 남기는 로그(`~/Library/Logs/BoringNotchAI/`)는 권한을 요구하지 않습니다.
+  - **"문서 폴더의 파일에 접근하려고 합니다"** → **허용** 필요. CodexBar의 Antigravity 조회가 문서 폴더 안의 작업 폴더를 읽습니다 (2026-12-06 확인: 막으면 Antigravity만 실패, Codex·Claude는 영향 없음).
+  - 키체인 / "다른 앱의 데이터" → 허용하면 Claude 등 브라우저 로그인 기반 조회가 동작합니다.
 - 설정 → **General → Launch at login**을 켜면 로그인할 때 자동으로 실행됩니다.
 - 설정 → **AI**에서 `CodexBar 0.85.0 · verified`처럼 표시되는지 확인합니다. 노치를 열고 게이지 아이콘 탭에서 서비스별 남은 한도와 초기화까지 남은 시간을 봅니다.
 - 사용량은 15분마다 자동으로 갱신되고(설정에서 5/10/15/30분), ↻ 버튼으로 바로 갱신할 수 있습니다.
@@ -63,6 +65,7 @@ scripts/install.sh
 | 카드에 `CodexBar not found` | CodexBar가 `/Applications`에 있는지, 설정 → AI → Check. 다른 위치면 경로 입력 (CodexBar 개발자 서명이 있는 파일만 실행됨) |
 | `Sign-in needed` / `Sign-in required` | 그 서비스에 이 Mac에서 로그인했는지. 로그인 후 ↻ (자동 갱신은 로그인 필요 상태인 서비스를 1시간 쉬어 로그인 창이 반복되지 않게 함) |
 | `Timed out` | CodexBar가 60초 안에 응답하지 않음. 잠시 후 ↻ |
+| Antigravity만 `Couldn't read usage` | 문서 폴더 접근을 거부했을 수 있음: 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더 → Boring Notch AI → 문서 폴더 켜기 |
 | 실행하자마자 앱이 꺼짐 | `scripts/install.sh`로 다시 설치 (Xcode에서 Release로 직접 빌드하면 임시 서명 + Hardened Runtime 때문에 내장 프레임워크 로드가 거부됨) |
 | 자세한 진단 | `~/Library/Logs/BoringNotchAI/helper-runs.log`: 서비스별 조회 결과·걸린 시간만 기록 (출력 내용·계정 정보는 기록하지 않음) |
 
