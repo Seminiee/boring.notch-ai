@@ -111,7 +111,7 @@ enum CodexBarUsageParser {
             provider: provider,
             // Intentionally NOT using accountEmail / accountOrganization: identifying data stays out of the UI and logs.
             accountLabel: nil,
-            planLabel: plan.map { String(formatPlan(UsageTextSanitizer.sanitize($0)).prefix(20)) },
+            planLabel: plan.flatMap { plainDisplayText($0, maxLength: 20) }.map(formatPlan),
             source: (entry["source"] as? String).flatMap(normalizedSource),
             fetchedAt: fetchedAt,
             windows: windows,
@@ -128,13 +128,26 @@ enum CodexBarUsageParser {
         "claude-swap", "tcr", "codexbar-app",
     ]
 
-    /// Keeps a source label only if it is a known value or a short plain identifier;
-    /// anything else (free text that could carry identifiers) is dropped.
+    /// Allowlist only: an unknown source value is dropped (shown as no source), never stored.
     static func normalizedSource(_ raw: String) -> String? {
         let value = raw.lowercased()
-        if knownSources.contains(value) { return value }
-        let plain = value.range(of: #"^[a-z0-9][a-z0-9-]{0,23}$"#, options: .regularExpression) != nil
-        return plain ? value : nil
+        return knownSources.contains(value) ? value : nil
+    }
+
+    /// External display text (window labels, plan names) is accepted only in a plain shape:
+    /// starts with a letter; letters, digits, spaces and `.()+-` only; no word that looks like a
+    /// token (10+ characters mixing letters and digits). Anything else returns nil and the caller
+    /// falls back to its own default text. This is an allowlist, not a redaction.
+    static func plainDisplayText(_ raw: String, maxLength: Int) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= maxLength,
+              text.range(of: #"^[A-Za-z][A-Za-z0-9 .()+\-]*$"#, options: .regularExpression) != nil
+        else { return nil }
+        let words = text.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." })
+        let tokenLike = words.contains { word in
+            word.count >= 10 && word.contains(where: \.isNumber) && word.contains(where: \.isLetter)
+        }
+        return tokenLike ? nil : text
     }
 
     // MARK: - Window
@@ -143,9 +156,8 @@ enum CodexBarUsageParser {
         let minutes = intValue(raw["windowMinutes"])
         let remaining = doubleValue(raw["usedPercent"]).flatMap(remainingFraction(fromUsedPercent:))
         let resetAt = (raw["resetsAt"] as? String).flatMap(parseDate)
-        // Labels come from the external tool, so they go through the sanitizer and a short length cap.
-        let cleanLabel = labelOverride.map { String(UsageTextSanitizer.sanitize($0).prefix(40)) }
-        let label = cleanLabel.flatMap { $0.isEmpty ? nil : $0 } ?? defaultLabel(id: id, minutes: minutes)
+        // Labels come from the external tool: used only if they have a plain shape (allowlist).
+        let label = labelOverride.flatMap { plainDisplayText($0, maxLength: 32) } ?? defaultLabel(id: id, minutes: minutes)
         return QuotaWindow(
             id: id,
             label: label,

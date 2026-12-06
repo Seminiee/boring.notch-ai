@@ -12,18 +12,21 @@ import Foundation
 enum UsageTextSanitizer {
     static let maxLength = 160
 
+    /// Same rules as scripts/redact.pl. Errs on the side of removing too much: once an absolute
+    /// path starts, the rest of the text is dropped (paths may contain spaces).
     private static let rules: [(pattern: String, template: String)] = [
         // e-mail addresses
         (#"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}"#, "<email>"),
-        // any absolute path (/Users/…, /Volumes/…, ~/…); a "/" right after a letter or digit
-        // (e.g. "Asia/Seoul", "1/2") is not treated as a path
-        (#"(?<![A-Za-z0-9._\-])~?/(?:[^/\s"'<>]+/)*[^/\s"'<>]+"#, "<path>"),
+        // HTTP-style credential headers: drop the whole value
+        (#"\b(set-cookie|cookie|proxy-authorization|authorization)\b\s*:.*$"#, "$1: <redacted>"),
         // "Bearer <token>"
         (#"\bBearer\s+\S+"#, "Bearer <redacted>"),
         // key=value / key: value / "key":"value" for secret-looking keys (quotes optional on both sides)
-        (#"\b(token|access_token|refresh_token|id_token|api[_-]?key|secret|client_secret|password|cookie|session(?:key|_key|_token)?)\b["']?\s*[:=]\s*["']?[^"'\s,;}]+["']?"#, "$1=<redacted>"),
+        (#"\b(access_token|refresh_token|id_token|client_secret|api[_\-]?key|token|secret|password|passwd|cookie|session(?:key|_key|_token|id)?|sid)\b["']?\s*[:=]\s*["']?[^"'\s,;}&]+["']?"#, "$1=<redacted>"),
         // provider key prefixes (sk-…, sk-ant-…, ghp_…, AIza…)
-        (#"\b(sk-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{20,})"#, "<redacted>"),
+        (#"\b(sk-[A-Za-z0-9_\-]{6,}|ghp_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{20,})"#, "<redacted>"),
+        // an absolute path and everything after it ("Asia/Seoul", "1/2" are not paths)
+        (#"(?<![A-Za-z0-9._\-])~?/(?=[^\s/]).*$"#, "<path…>"),
         // long opaque runs (JWTs, base64, hex ids)
         (#"[A-Za-z0-9_\-+/=.]{32,}"#, "<redacted>"),
     ]
@@ -31,7 +34,7 @@ enum UsageTextSanitizer {
     static func sanitize(_ text: String) -> String {
         var result = text
         for rule in rules {
-            guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: [.caseInsensitive]) else { continue }
+            guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: [.caseInsensitive, .anchorsMatchLines]) else { continue }
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: rule.template)
         }

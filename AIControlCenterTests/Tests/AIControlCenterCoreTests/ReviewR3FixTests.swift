@@ -15,7 +15,7 @@ final class SuccessPayloadPrivacyTests: XCTestCase {
     func testKnownAndPlainSourcesSurvive() {
         XCTAssertEqual(CodexBarUsageParser.normalizedSource("oauth"), "oauth")
         XCTAssertEqual(CodexBarUsageParser.normalizedSource("OpenAI-Web"), "openai-web")
-        XCTAssertEqual(CodexBarUsageParser.normalizedSource("new-source-2"), "new-source-2")
+        XCTAssertNil(CodexBarUsageParser.normalizedSource("new-source-2"), "allowlist only (round 4)")
         XCTAssertNil(CodexBarUsageParser.normalizedSource("cli at /tmp/x"))
         XCTAssertNil(CodexBarUsageParser.normalizedSource(String(repeating: "a", count: 30)))
     }
@@ -23,7 +23,7 @@ final class SuccessPayloadPrivacyTests: XCTestCase {
     func testPathRuleKeepsOrdinaryText() {
         XCTAssertEqual(UsageTextSanitizer.sanitize("Resets Dec 8 at 3:59pm (Asia/Seoul)"), "Resets Dec 8 at 3:59pm (Asia/Seoul)")
         XCTAssertEqual(UsageTextSanitizer.sanitize("Gemini Models"), "Gemini Models")
-        XCTAssertEqual(UsageTextSanitizer.sanitize("see /Volumes/Demo/QA.txt now"), "see <path> now")
-        XCTAssertEqual(UsageTextSanitizer.sanitize("~/secret/file"), "<path>")
+        XCTAssertEqual(UsageTextSanitizer.sanitize("see /Volumes/Demo/QA.txt now"), "see <path…>")
+        XCTAssertEqual(UsageTextSanitizer.sanitize("~/secret/file"), "<path…>")
     }
 }

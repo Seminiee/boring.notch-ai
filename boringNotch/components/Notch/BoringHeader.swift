@@ -13,10 +13,13 @@ struct BoringHeader: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @StateObject var tvm = ShelfStateViewModel.shared
+    // Observed (not just read) so toggling AI shows/hides the tab bar immediately.
+    @Default(.aiControlCenterEnabled) private var aiEnabled
+    @Default(.boringShelf) private var shelfEnabled
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if ((!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.boringShelf]) || Defaults[.aiControlCenterEnabled] {
+                if ((!tvm.isEmpty || coordinator.alwaysShowTabs) && shelfEnabled) || aiEnabled {
                     TabSelectionView()
                 } else if vm.notchState == .open {
                     EmptyView()

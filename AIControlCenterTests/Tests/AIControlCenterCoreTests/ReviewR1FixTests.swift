@@ -17,7 +17,7 @@ final class UsageTextSanitizerTests: XCTestCase {
         XCTAssertFalse(clean.contains("ABCDEFGHIJKLMNOP"), clean)
         XCTAssertFalse(clean.contains("\n"), "must be single line")
         XCTAssertTrue(clean.contains("<email>"), clean)
-        XCTAssertTrue(clean.contains("<path>"), clean)
+        XCTAssertTrue(clean.contains("<path…>"), clean)
     }
 
     func testKeepsOrdinaryMessagesAndLimitsLength() {

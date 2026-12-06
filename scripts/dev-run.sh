@@ -8,8 +8,9 @@
 #   scripts/dev-run.sh --stop       # quit every running Boring Notch instance
 #
 # Logs: ~/Library/Logs/BoringNotchAI/run-<time>.log (folder 700, files 600; latest.log = newest).
-# The app's stdout/stderr go through a FIFO and are redacted BEFORE they are written: absolute
-# paths become <path> and e-mail addresses <email>, so the stored log holds neither.
+# The app's stdout/stderr go through a FIFO and scripts/redact.pl BEFORE they are written
+# (e-mails, credential headers/values, token-like strings, and any absolute path to the end of
+# the line are removed), so the stored log holds none of them.
 # The app is started through LaunchServices (`open`), so macOS permissions are attributed
 # to the app itself, not to the terminal.
 set -euo pipefail
@@ -18,9 +19,7 @@ umask 077
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_DIR="$HOME/Library/Logs/BoringNotchAI"
 
-# Same rules as UsageTextSanitizer: any absolute path (not "Asia/Seoul"-style text) and e-mails.
-REDACT_PATH='s#(^|[^A-Za-z0-9._-])~?/([^/[:space:]"<>]+/)*[^/[:space:]"<>]+#\1<path>#g'
-REDACT_EMAIL='s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#<email>#g'
+REDACT="$REPO/scripts/redact.pl"   # same rules as UsageTextSanitizer
 
 stop_all() {
     osascript -e 'tell application id "com.seminiee.boringnotch.ai" to quit' >/dev/null 2>&1 || true
@@ -41,8 +40,7 @@ case "${1:-}" in
             exit 1
         fi
         # Logs written before redaction existed are redacted again on display.
-        grep -v -E "XProtect|XPScripts|Error reading rules" "$LOG_DIR/latest.log" \
-            | sed -E -e "$REDACT_PATH" -e "$REDACT_EMAIL"
+        grep -v -E "XProtect|XPScripts|Error reading rules" "$LOG_DIR/latest.log" | "$REDACT"
         exit 0
         ;;
 esac
@@ -92,10 +90,11 @@ ln -sf "$LOG" "$LOG_DIR/latest.log"
 
 stop_all
 
-# Redacting writer: lives until the app closes its stdout/stderr, then removes the FIFO.
+# FIFOs from earlier runs: the app that used them was just stopped, so they can go.
+find "$LOG_DIR" -maxdepth 1 -name '.pipe-*' -type p -delete
+# Redacting writer: lives until the app closes its stdout/stderr.
 mkfifo -m 600 "$FIFO"
-nohup /bin/bash -c 'sed -u -E -e "$2" -e "$3" < "$0" >> "$1"; rm -f "$0"' \
-    "$FIFO" "$LOG" "$REDACT_PATH" "$REDACT_EMAIL" >/dev/null 2>&1 &
+nohup "$REDACT" < "$FIFO" >> "$LOG" 2>/dev/null &
 
 open -n --stdout "$FIFO" --stderr "$FIFO" "$APP"
 echo "Running $BUNDLE_ID"
