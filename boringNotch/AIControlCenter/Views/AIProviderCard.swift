@@ -58,6 +58,10 @@ struct AIProviderCard: View {
             Spacer(minLength: 2)
             statusBadge
         }
+        // Where the numbers came from (REQUIREMENTS §1 "조회 출처"): tooltip + VoiceOver.
+        .help(sourceText)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(sourceText)
     }
 
     @ViewBuilder
@@ -83,6 +87,12 @@ struct AIProviderCard: View {
     }
 
     /// Why the shown values are old: the reason is visible on the badge, not only in a tooltip.
+    private var sourceText: String {
+        guard let snapshot = state.snapshot else { return "" }
+        let source = snapshot.isFixture ? "sample data" : (snapshot.source ?? "unknown source")
+        return "Source: CodexBar (\(source)) · fetched \(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))"
+    }
+
     private var staleText: String {
         let reason: String
         switch state.lastError {

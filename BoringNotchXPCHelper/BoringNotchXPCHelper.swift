@@ -36,7 +36,8 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         guard let array = try? JSONSerialization.jsonObject(with: stdout) as? [[String: Any]],
               let error = array.first?["error"] as? [String: Any] else { return "none" }
         let text = ((error["message"] as? String) ?? "").lowercased()
-        let kind = (error["kind"] as? String).map { $0.filter(\.isLetter) } ?? "?"
+        let rawKind = (error["kind"] as? String) ?? ""
+        let kind = ["provider", "args"].contains(rawKind) ? rawKind : "other"   // fixed values only
         let buckets: [(String, [String])] = [
             ("auth", ["login", "logged in", "sign in", "auth", "unauthorized", "expired"]),
             ("cookie", ["cookie", "browser", "safari", "chrome"]),
@@ -65,6 +66,11 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
     @objc func cancelCodexBarRuns(before epoch: Int) {
         codexBarRunner.cancel(before: epoch)
+    }
+
+    /// Not part of the XPC protocol: used when the app's connection is invalidated.
+    func cancelAllCodexBarRuns() {
+        codexBarRunner.cancelAll()
     }
 
     @objc func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void) {

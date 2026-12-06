@@ -13,6 +13,8 @@ struct AISettingsView: View {
 
     @State private var codexBarStatus: String = "Checking…"
     @State private var pathDraft: String = ""
+    /// Only the result of the latest Check is shown (an older, slower check must not overwrite it).
+    @State private var checkToken = 0
 
     @ObservedObject private var manager = AIControlCenterController.shared.manager
 
@@ -68,10 +70,10 @@ struct AISettingsView: View {
                     Text("CodexBar")
                     Spacer()
                     Text(codexBarStatus).foregroundStyle(.secondary)
-                    Button("Check") { codexBarPath = pathDraft; checkCodexBar() }
+                    Button("Check") { checkCodexBar(candidate: pathDraft) }
                 }
                 TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
-                    .onSubmit { codexBarPath = pathDraft; checkCodexBar() }
+                    .onSubmit { checkCodexBar(candidate: pathDraft) }
                 Defaults.Toggle(key: .aiCodexBarConsent) {
                     Text("Allow CodexBar to read my sign-ins to fetch usage")
                 }
@@ -82,7 +84,7 @@ struct AISettingsView: View {
             }
             .onAppear {
                 pathDraft = codexBarPath
-                checkCodexBar()
+                checkCodexBar(candidate: codexBarPath)
             }
             .disabled(!enabled)
         }
@@ -91,12 +93,22 @@ struct AISettingsView: View {
 }
 
 extension AISettingsView {
-    private func checkCodexBar() {
+    /// Verifies `candidate` and saves it only if it is a verified CodexBarCLI (or empty = default
+    /// locations). A failed path is not saved, so the working path stays in use.
+    private func checkCodexBar(candidate: String) {
+        checkToken += 1
+        let token = checkToken
         codexBarStatus = "Checking…"
-        let path = codexBarPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor in
             let version = await XPCHelperClient.shared.codexBarVersion(executablePath: path.isEmpty ? nil : path)
-            codexBarStatus = version.map { "\($0) · verified" } ?? "Not found"
+            guard token == checkToken else { return }   // a newer check started meanwhile
+            if let version {
+                codexBarStatus = "\(version) · verified"
+                if codexBarPath != path { codexBarPath = path }
+            } else {
+                codexBarStatus = path.isEmpty ? "Not found" : "Not found (path not saved)"
+            }
         }
     }
 }

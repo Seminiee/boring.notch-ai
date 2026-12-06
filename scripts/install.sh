@@ -43,32 +43,51 @@ if [[ -d "$DEST" ]]; then
     fi
 fi
 
-echo "==> Quitting running Boring Notch instances…"
+echo "==> Verifying the new build's signature…"
+STAGE="/Applications/.Boring Notch AI.installing.app"
+BACKUP="/Applications/.Boring Notch AI.previous.app"
+[[ -e "$STAGE" ]] && { echo "Leftover $STAGE from an earlier run; remove it and retry." >&2; exit 1; }
+ditto "$BUILT" "$STAGE"
+if ! codesign --verify --deep --strict "$STAGE"; then
+    echo "Signature check failed; the installed app was not changed. Staged copy: $STAGE" >&2
+    exit 1
+fi
+
+echo "==> Quitting this fork (the original boring.notch is left running)…"
 osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
 sleep 1
-pkill -x "Boring Notch" 2>/dev/null || true
-# The app's music helper (perl mediaremote-adapter) can outlive a killed app; stop leftovers.
-pkill -f "Boring Notch[^/]*\.app/Contents/Resources/mediaremote-adapter.pl" 2>/dev/null || true
+pkill -f "/Boring Notch AI\.app/Contents/MacOS/Boring Notch" 2>/dev/null || true
+# Its music helper (perl mediaremote-adapter) can outlive a killed app; only this fork's copy.
+pkill -f "/Boring Notch AI\.app/Contents/Resources/mediaremote-adapter\.pl" 2>/dev/null || true
 
 echo "==> Installing to $DEST"
-STAGE="/Applications/.Boring Notch AI.installing.app"
-ditto "$BUILT" "$STAGE"
 if [[ -d "$DEST" ]]; then
-    mv "$DEST" "/Applications/.Boring Notch AI.previous.app"
+    mv "$DEST" "$BACKUP"
 fi
 mv "$STAGE" "$DEST"
-if [[ -d "/Applications/.Boring Notch AI.previous.app" ]]; then
-    rm -rf "/Applications/.Boring Notch AI.previous.app"
-fi
-codesign --verify --deep --strict "$DEST" && echo "    signature OK (ad hoc)"
+
+restore_previous() {
+    echo "Restoring the previous version…" >&2
+    pkill -f "/Boring Notch AI\.app/Contents/MacOS/Boring Notch" 2>/dev/null || true
+    if [[ -d "$BACKUP" ]]; then
+        mv "$DEST" "/Applications/.Boring Notch AI.failed.app"
+        mv "$BACKUP" "$DEST"
+        echo "Previous version restored. The failed build is at /Applications/.Boring Notch AI.failed.app" >&2
+    fi
+}
 
 echo "==> Installed $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$DEST/Contents/Info.plist") from $(git -C "$REPO" rev-parse --short HEAD)"
 if [[ "$LAUNCH" == 1 ]]; then
     open "$DEST"
     sleep 5
-    if ! pgrep -f "Boring Notch AI.app/Contents/MacOS/Boring Notch" >/dev/null; then
+    if ! pgrep -f "/Boring Notch AI\.app/Contents/MacOS/Boring Notch" >/dev/null; then
         echo "The app quit right after launch. See ~/Library/Logs/DiagnosticReports/Boring Notch-*.ips" >&2
+        restore_previous
         exit 1
     fi
-    echo "==> Launched. Turn on Settings → General → Launch at login to start it automatically."
+    echo "==> Launched. Open the notch's AI tab and click Allow once; turn on Settings → General → Launch at login."
+fi
+# Only now that the new version is in place (and running, if launched) is the old one removed.
+if [[ -d "$BACKUP" ]]; then
+    rm -rf "/Applications/.Boring Notch AI.previous.app"
 fi

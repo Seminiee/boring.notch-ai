@@ -72,7 +72,7 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
 | 파일 | 내용 |
 |---|---|
 | `BoringNotchXPCHelper/CodexBarProcessRunner.swift` (신규) | 서명 확인, 경로 탐색, Process 실행(규칙 1–6) |
-| `BoringNotchXPCHelper/BoringNotchXPCHelperProtocol.swift`, `boringNotch/XPCHelperClient/BoringNotchXPCHelperProtocol.swift` | XPC 메서드 2개 추가 (두 사본 동일하게) |
+| `BoringNotchXPCHelper/BoringNotchXPCHelperProtocol.swift`, `boringNotch/XPCHelperClient/BoringNotchXPCHelperProtocol.swift` | XPC 메서드 3개 추가 (두 사본 동일하게): `runCodexBarUsage(_:executablePath:epoch:)`, `codexBarVersion(_:)`, `cancelCodexBarRuns(before:)` |
 | `BoringNotchXPCHelper/BoringNotchXPCHelper.swift` | 메서드 구현 (runner 호출) |
 | `boringNotch/XPCHelperClient/XPCHelperClient.swift` | async 래퍼 2개 |
 | `boringNotch/AIControlCenter/Core/CodexBarResultInterpreter.swift` (신규) | 규칙 7–9 |

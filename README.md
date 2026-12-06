@@ -34,12 +34,14 @@ scripts/install.sh
 
 1. Release 빌드 (Apple 개발자 계정 없이 이 Mac 전용 임시 서명)
 2. 실행 중인 Boring Notch 종료
-3. `/Applications/Boring Notch AI.app`에 설치 (원본 boring.notch 앱은 건드리지 않음)
-4. 서명 확인 후 실행, 바로 종료되면 오류로 알림
+3. 새 빌드의 서명을 먼저 확인한 뒤 `/Applications/Boring Notch AI.app`에 설치 (원본 boring.notch 앱과 그 프로세스는 건드리지 않음)
+4. 실행 확인. 바로 종료되면 이전 버전으로 되돌림
 
 ### 처음 실행한 뒤
 
 - 온보딩에서 손쉬운 사용(HUD용)과 캘린더 권한을 허용합니다.
+- 노치를 열고 게이지 아이콘(AI) 탭에서 **Allow**를 한 번 누릅니다. 이 동의 전에는 사용량을 조회하지 않습니다 (CodexBar가 이 Mac의 로그인 정보를 읽기 때문). 설정 → AI에서 언제든 끌 수 있습니다.
+- 처음 조회할 때 macOS가 "다른 앱의 데이터 접근"이나 키체인 사용을 물을 수 있습니다. CodexBar가 브라우저 로그인(Claude)·앱 데이터(Antigravity)를 읽기 위한 것이라 허용해야 해당 서비스 값이 나옵니다. 이 앱이 남기는 로그(`~/Library/Logs/BoringNotchAI/`)는 권한을 요구하지 않습니다.
 - 설정 → **General → Launch at login**을 켜면 로그인할 때 자동으로 실행됩니다.
 - 설정 → **AI**에서 `CodexBar 0.85.0 · verified`처럼 표시되는지 확인합니다. 노치를 열고 게이지 아이콘 탭에서 서비스별 남은 한도와 초기화까지 남은 시간을 봅니다.
 - 사용량은 15분마다 자동으로 갱신되고(설정에서 5/10/15/30분), ↻ 버튼으로 바로 갱신할 수 있습니다.

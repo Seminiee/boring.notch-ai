@@ -19,6 +19,10 @@ class ServiceDelegate: NSObject, NSXPCListenerDelegate {
         // Next, set the object that the connection exports. All messages sent on the connection to this service will be sent to the exported object to handle. The connection retains the exported object.
         let exportedObject = BoringNotchXPCHelper()
         newConnection.exportedObject = exportedObject
+        // Fork: when the app goes away (quit, crash), stop any CodexBar run it started.
+        newConnection.invalidationHandler = { [weak exportedObject] in
+            exportedObject?.cancelAllCodexBarRuns()
+        }
         
         // Resuming the connection allows the system to deliver more incoming messages.
         newConnection.resume()

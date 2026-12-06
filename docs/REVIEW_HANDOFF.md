@@ -31,7 +31,7 @@ git diff b7611bb...feature/ai-control-center -- boringNotch/ContentView.swift bo
 
 - 열린 노치에 `.ai` 탭 추가. Codex/Claude/Antigravity 카드를 가로 3열로 배치하고, 창별로 잔여 %, 진행 막대, reset까지 남은 시간을 표시. 상단에 동기화 시각, 새로고침, AI 설정 버튼.
 - 상태별 UI: 로딩(숫자 없음), 정상, stale(마지막 값 + 시각), 로그인 필요, CLI 미설치, 미지원(N/A), 오류. provider마다 독립적으로 표시.
-- 데이터는 `FixtureQuotaProvider`만 사용 (시나리오: normal / partial failure / edge values). 항상 "SAMPLE DATA" 배지 표시.
+- (Phase 1 시점) 데이터는 `FixtureQuotaProvider`만 사용했다. **Phase 2(2026-12-06)부터는 CodexBar로 실제 사용량을 조회하며 샘플 선택지는 제거됨** — `docs/PHASE2_DESIGN.md`.
 - CodexBar JSON 파서는 문서 예시 기준으로 작성하고 테스트했지만, 앱에는 아직 연결하지 않았다 (Phase 2).
 - 설정: AI 활성화, provider별 on/off, 갱신 주기 5/10/15/30분 (기본 15), 지금 새로고침, 데이터 소스, fixture 시나리오.
 
@@ -131,7 +131,9 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | 3 | Codex (자동 hook, 첫 자동 실행) | `b7611bb...67be91d` | **NOT APPROVED** — P0 0, P1 2, P2 5 | 2회차 지적 8건 수용, 1건(P2-4 로그 경로) 이월. 리뷰어가 XCTest 46개 통과를 직접 확인 |
 | 4 | Codex (자동 hook) | `9c93d75` | **NOT APPROVED** — P0 0, P1 3, P2 4 | 3회차 지적 4건 수용, 3건 수정 불충분 |
 | 5 | Codex (자동 hook) | `8201397` | **NOT APPROVED** — P0 0, P1 3, P2 4 (새 기준 적용 시에도 P1 3: 커밋 선택·앱 라벨·보고서 전달) | 기준 분리 결정 전 실행 |
-| 6 | Codex (자동 hook, 새 심각도 기준) | `d11de06` (Phase 2 포함) | **NOT APPROVED** — P0 0, P1 6, P2 9 | 처리 방향은 아래 "6회차" 참고 (사용자 결정 대기) |
+| 6 | Codex (자동 hook, 새 심각도 기준) | `d11de06` (Phase 2 포함) | **NOT APPROVED** — P0 0, P1 6, P2 9 | 앱 P1 4건 수정(`250bddb`) |
+| 7 | Codex (자동 hook) | `216aeff` | 결과 없음 | 리뷰어가 읽기 전용 환경에서 빌드를 반복하다 30분 제한에 걸려 강제 종료. 지시문에 "정적 검토만" 추가 |
+| 8 | Codex (자동 hook) | `250bddb` | **NOT APPROVED** — P0 0, P1 5, P2 14 | 6회차 P1-3·P1-4 수용. 처리는 아래 "8회차" |
 
 ### 1회차 지적과 처리
 
@@ -236,5 +238,21 @@ Phase 2 연동과 정식 설치를 마친 시점의 리뷰. 우선순위 원칙(
 | P2 9건 | 실패한 경로 저장, 오류 종류 로그, 그룹 리더 먼저 종료 시 SIGKILL 생략, 카드에 조회 출처 미표시, 알 수 없는 구조의 빈 성공, Check 결과 순서, SHA 접두사 충돌, 잠금 경쟁, 문서 불일치 | 혼합 | 문서 불일치는 README 갱신으로 처리. 나머지는 할 일 목록 |
 
 참고: 이번 보고서에서 저장소 상대 경로(`boringNotch/AIControlCenter/...`)까지 `<redacted>`로 가려졌다. 32자 이상 문자열 규칙이 긴 경로에도 걸리기 때문이다. 리뷰 내용을 읽기 어렵게 만들므로 개발 도구 할 일에 추가.
+
+### 8회차 지적과 처리 (2026-12-06)
+
+| # | 지적 | 대상 | 처리 |
+|---|---|---|---|
+| P1 (6회차 P1-6 보완) | 앱 종료 시 helper의 CodexBar 실행이 정리되지 않음 | helper | **수정.** 앱과의 XPC 연결이 끊기면(종료·충돌) helper가 모든 실행을 중단 |
+| P1 (신규) | 서명 확인한 파일과 실제 실행 파일이 같다는 보장이 없음 (TOCTOU) | helper | **수정.** `POSIX_SPAWN_START_SUSPENDED`로 멈춘 채 띄우고, 실제 생성된 프로세스의 서명을 요구 조건으로 다시 확인한 뒤에만 `SIGCONT`. 불일치면 즉시 SIGKILL하고 "찾을 수 없음" |
+| P1 (6회차 P1-5 보완) | 계정을 바꾼 뒤 첫 조회가 시간 초과면 이전 계정 값이 stale로 보임 | 앱 | **한계로 수용.** 응답이 없으면 계정 변경을 알 수 없다. 로그인 필요 응답에서는 이미 지우고, 다음 성공 응답이 오면 새 계정 값으로 바뀐다. stale 표시는 시각과 함께 보인다 |
+| P1 (6회차 P1-1, P1-2) | 리뷰 hook의 드문 커밋 오인, 여러 줄 인증값 | 개발 도구 | 사용자 우선순위에 따라 할 일 목록 유지 |
+| P2 | 확인 실패한 경로가 저장됨 / Check 결과 순서 | 앱 | **수정.** 확인에 성공한 경로만 저장, 가장 최근 확인 결과만 표시 |
+| P2 | 로그의 오류 종류가 외부 문자열 | helper | **수정.** `provider`/`args`/`other`만 기록 |
+| P2 | 리더가 SIGTERM에 끝나면 남은 자식에 SIGKILL 생략 | helper | **수정.** 유예 후 항상 그룹 전체에 SIGKILL |
+| P2 | 카드에 조회 출처 미표시 | 앱 | **수정.** 카드 머리글 툴팁·VoiceOver에 "Source: CodexBar (oauth) · fetched 18:30" |
+| P2 | 설치 스크립트가 원본 boring.notch도 종료 / 서명 실패 시 기존 설치 손실 | 개발 도구 | **수정.** 이 fork 경로의 프로세스만 종료, 교체 전에 서명 확인, 실행 확인 후에만 이전 버전 삭제, 실패 시 복원 |
+| P2 | README에 Allow 단계 없음, 문서의 fixture 전용 설명, XPC 메서드 목록 | 문서 | **수정** |
+| P2 | `primary: null`과 새 배열만 있는 응답, 깨어난 직후 갱신 주기 변경, dev-run 머리말, 보고서 경로 과잉 정제, SHA 접두사, 잠금 경쟁 | 혼합 | 할 일 목록 |
 
 리뷰어가 언급한 작업 트리의 `Localizable.xcstrings` 변경은 Xcode가 빌드 중 새 UI 문구를 자동 추가한 것으로, 이번 수정과 함께 커밋했다. `project.pbxproj`의 변경은 Xcode가 항목 순서를 정렬한 것뿐이다.

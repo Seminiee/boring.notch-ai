@@ -156,6 +156,8 @@ final class CodexBarProcessRunnerTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: real) else { throw XCTSkip("CodexBar not installed on this machine") }
         XCTAssertTrue(strict.verifySignature(URL(fileURLWithPath: real)))
         XCTAssertNotNil(strict.resolveExecutable(customPath: nil))
+        // Exercises spawn-suspended → verify the RUNNING process → SIGCONT with the real requirement.
+        XCTAssertEqual(strict.version(customPath: nil)?.hasPrefix("CodexBar "), true)
     }
 
     func testStatusRawValuesMatchTheAppMirror() {

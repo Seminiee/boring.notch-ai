@@ -149,6 +149,18 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         return nil
     }
 
+    /// Checks the code signature of a (suspended) running process against the requirement.
+    func verifyRunningCode(pid: pid_t) -> Bool {
+        guard let requirement else { return true }
+        var code: SecCode?
+        let attributes = [kSecGuestAttributePid: pid] as CFDictionary
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code else { return false }
+        var secRequirement: SecRequirement?
+        guard SecRequirementCreateWithString(requirement as CFString, [], &secRequirement) == errSecSuccess,
+              let secRequirement else { return false }
+        return SecCodeCheckValidity(code, [], secRequirement) == errSecSuccess
+    }
+
     func verifySignature(_ url: URL) -> Bool {
         guard let requirement else { return true }
         var staticCode: SecStaticCode?
@@ -200,7 +212,9 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         var attributes: posix_spawnattr_t? = nil
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP))
+        // START_SUSPENDED: the signature is checked again on the process that was actually
+        // created (closes the gap between the file check and exec), then it is resumed.
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_START_SUSPENDED))
         posix_spawnattr_setpgroup(&attributes, 0)
 
         let argv = [executable.path] + arguments
@@ -218,12 +232,19 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         guard spawnResult == 0 else {
             return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data())
         }
+        guard verifyRunningCode(pid: pid) else {
+            killpg(pid, SIGKILL)
+            var status: Int32 = 0
+            _ = waitpid(pid, &status, 0)
+            return CodexBarRunResult(status: .notFound, exitCode: -1, stdout: Data())
+        }
         activeLock.lock()
         activeGroups[pid] = epoch
         let cancelledMeanwhile = epoch < cancelledBefore   // cancel arrived between check and spawn
         if cancelledMeanwhile { cancelledGroups.insert(pid) }
         activeLock.unlock()
         if cancelledMeanwhile { killpg(pid, SIGTERM) }
+        kill(pid, SIGCONT)   // verified: let it run
         defer {
             activeLock.lock(); activeGroups[pid] = nil; cancelledGroups.remove(pid); activeLock.unlock()
         }
@@ -271,8 +292,9 @@ final class CodexBarProcessRunner: @unchecked Sendable {
                 if waitpid(pid, &waitStatus, WNOHANG) == pid { exited = true; break }
                 usleep(50_000)
             }
+            // Children may ignore SIGTERM even when the leader exits: always finish the group.
+            killpg(pid, SIGKILL)
             if !exited {
-                killpg(pid, SIGKILL)
                 exited = waitpid(pid, &waitStatus, 0) == pid
             }
         }
