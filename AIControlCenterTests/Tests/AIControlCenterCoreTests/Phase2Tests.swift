@@ -107,6 +107,19 @@ final class CodexBarProcessRunnerTests: XCTestCase {
         XCTAssertEqual(String(decoding: result.stdout, as: UTF8.self), "done\n")
     }
 
+    func testTimeoutAlsoStopsChildProcesses() throws {
+        let dir = try ScriptDir()
+        let marker = dir.url.appendingPathComponent("child.pid").path
+        // A child that would outlive its parent if only the parent were signalled.
+        let path = try dir.script("cli", "sleep 30 & echo $! > '\(marker)'; wait")
+        let result = runner(timeout: 1).runUsage(providerID: "codex", customPath: path)
+        XCTAssertEqual(result.status, .timedOut)
+        let childPID = Int32(try String(contentsOfFile: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        XCTAssertGreaterThan(childPID, 0)
+        usleep(200_000)
+        XCTAssertNotEqual(kill(childPID, 0), 0, "child process must be gone")
+    }
+
     func testTildePathIsExpanded() throws {
         let dir = try ScriptDir()
         let path = try dir.script("cli", "echo ok")

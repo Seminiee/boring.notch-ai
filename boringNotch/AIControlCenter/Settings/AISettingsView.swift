@@ -9,8 +9,6 @@ import SwiftUI
 struct AISettingsView: View {
     @Default(.aiControlCenterEnabled) private var enabled
     @Default(.aiRefreshInterval) private var refreshInterval
-    @Default(.aiDataSource) private var dataSource
-    @Default(.aiFixtureScenario) private var fixtureScenario
     @Default(.aiCodexBarPath) private var codexBarPath
 
     @State private var codexBarStatus: String = "Checking…"
@@ -65,33 +63,18 @@ struct AISettingsView: View {
             .disabled(!enabled)
 
             Section {
-                Picker("Data source", selection: $dataSource) {
-                    ForEach(AIDataSource.allCases, id: \.self) { source in
-                        Text(source.displayName).tag(source)
-                    }
+                HStack {
+                    Text("CodexBar")
+                    Spacer()
+                    Text(codexBarStatus).foregroundStyle(.secondary)
+                    Button("Check") { codexBarPath = pathDraft; checkCodexBar() }
                 }
-                if dataSource == .codexBar {
-                    HStack {
-                        Text("CodexBar")
-                        Spacer()
-                        Text(codexBarStatus).foregroundStyle(.secondary)
-                        Button("Check") { codexBarPath = pathDraft; checkCodexBar() }
-                    }
-                    TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
-                        .onSubmit { codexBarPath = pathDraft; checkCodexBar() }
-                } else {
-                    Picker("Sample scenario", selection: $fixtureScenario) {
-                        ForEach(FixtureScenario.allCases, id: \.self) { scenario in
-                            Text(scenario.displayName).tag(scenario)
-                        }
-                    }
-                }
+                TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
+                    .onSubmit { codexBarPath = pathDraft; checkCodexBar() }
             } header: {
-                Text("Data source")
+                Text("Usage source")
             } footer: {
-                Text(dataSource == .codexBar
-                     ? "Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run."
-                     : "Sample data is synthetic and labelled \"SAMPLE DATA\" in the notch.")
+                Text("Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run.")
             }
             .onAppear {
                 pathDraft = codexBarPath

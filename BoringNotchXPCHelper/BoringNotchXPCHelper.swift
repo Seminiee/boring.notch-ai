@@ -19,8 +19,47 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     @objc func runCodexBarUsage(_ providerID: String, executablePath: String?, with reply: @escaping (Data?, Int32, Int) -> Void) {
         let runner = codexBarRunner
         DispatchQueue.global(qos: .utility).async {
+            let started = Date()
             let result = runner.runUsage(providerID: providerID, customPath: executablePath)
+            Self.recordRun(providerID: providerID, result: result, seconds: Date().timeIntervalSince(started))
             reply(result.stdout, result.exitCode, result.status.rawValue)
+        }
+    }
+
+    /// Diagnostics: run METADATA only (time, provider, status, exit code, duration, output size).
+    /// Never the output itself, so no account data. ~/Library/Logs/BoringNotchAI/helper-runs.log
+    /// (folder 700, file 600, trimmed to the last 200 lines).
+    private static let runLogQueue = DispatchQueue(label: "boringnotch.ai.runlog")
+
+    /// Keyword CATEGORIES found in an error payload (never the text itself).
+    private static func errorHints(_ stdout: Data) -> String {
+        guard let array = try? JSONSerialization.jsonObject(with: stdout) as? [[String: Any]],
+              let error = array.first?["error"] as? [String: Any] else { return "none" }
+        let text = ((error["message"] as? String) ?? "").lowercased()
+        let kind = (error["kind"] as? String).map { $0.filter(\.isLetter) } ?? "?"
+        let buckets: [(String, [String])] = [
+            ("auth", ["login", "logged in", "sign in", "auth", "unauthorized", "expired"]),
+            ("cookie", ["cookie", "browser", "safari", "chrome"]),
+            ("keychain", ["keychain", "safe storage"]),
+            ("permission", ["permission", "denied", "not permitted", "operation not", "sandbox", "full disk"]),
+            ("missing", ["not found", "no such", "not installed", "missing"]),
+            ("network", ["network", "timed out", "timeout", "offline", "connection"]),
+        ]
+        let hits = buckets.filter { _, words in words.contains(where: text.contains) }.map(\.0)
+        return "kind:\(kind)," + (hits.isEmpty ? "other" : hits.joined(separator: "+"))
+    }
+    private static func recordRun(providerID: String, result: CodexBarRunResult, seconds: TimeInterval) {
+        runLogQueue.async {
+            let dir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/BoringNotchAI")
+            let file = dir.appendingPathComponent("helper-runs.log")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            let line = "\(stamp) provider=\(providerID) status=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", seconds)) stdoutBytes=\(result.stdout.count) errorHints=\(errorHints(result.stdout))\n"
+            var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            lines.append(line.trimmingCharacters(in: .newlines))
+            let kept = lines.suffix(200).joined(separator: "\n") + "\n"
+            try? kept.write(to: file, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
     }
 

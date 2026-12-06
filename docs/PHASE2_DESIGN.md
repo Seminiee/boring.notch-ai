@@ -38,7 +38,8 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
 3. 환경 변수는 최소한만 넘긴다: `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH`(`/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin`), `NO_COLOR=1`. 그 밖의 앱 환경은 넘기지 않는다.
 4. 제한시간 60초 (처음 45초로 잡았으나 앱 실행 중 한 번 40초 이상 걸린 사례가 있어 늘림; 앱 쪽 상한 75초). 넘으면 SIGTERM, 2초 뒤에도 살아 있으면 SIGKILL. 결과는 "시간 초과".
 5. stdout은 최대 1 MiB까지만 읽는다. 넘으면 프로세스를 종료하고 "응답 오류"로 처리한다. stderr는 읽어서 버린다 (64 KiB 상한, 파이프가 막히지 않게). **stderr 내용은 앱으로 보내지도, 기록하지도 않는다.**
-6. helper는 아무것도 디스크나 로그에 쓰지 않는다.
+6. helper는 CodexBar 출력 내용을 디스크나 로그에 쓰지 않는다. 진단용으로 **실행 정보만** `~/Library/Logs/BoringNotchAI/helper-runs.log`(폴더 700, 파일 600, 최근 200줄)에 남긴다: 시각, 서비스, 상태, 종료 코드, 걸린 시간, 출력 크기, 오류 분류 단어(예: `cookie`). 오류 문구 원문과 계정 정보는 남기지 않는다.
+7a. helper Info.plist에 `XPCService.JoinExistingSession = true`. 없으면 helper와 그 아래 CodexBar가 사용자 로그인 세션 밖에서 돌아 키체인을 못 쓴다 (2026-12-06 실측: Claude는 쿠키 오류, Antigravity는 60초 시간 초과, Codex만 성공 → 추가 후 셋 다 성공).
 
 **해석 (앱, Core)**
 7. 종료 코드와 무관하게 stdout이 JSON이면 먼저 해석한다 (`--json-only`는 오류도 JSON으로 준다). 해석 결과에 요청한 provider가 없으면 응답 오류.
@@ -62,7 +63,7 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
 
 ## 5. 설정
 
-- 데이터 소스: **CodexBar (기본값)** / Sample data
+- 데이터 소스: CodexBar만 사용 (2026-12-06 사용자 요청으로 Sample data 선택지 제거; 샘플은 미리보기·테스트 전용)
 - CodexBar 상태 줄: "CodexBar 0.85.0 · verified" 또는 "Not found" (helper가 서명 확인 후 `--version` 실행)
 - 고급: CodexBar 실행 파일 경로 (비우면 `/Applications/CodexBar.app/…`, 그다음 `~/Applications/CodexBar.app/…` 순서로 찾음)
 
@@ -110,3 +111,12 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
   - 이전 값을 보여주는 카드 배지에 이유 표시 ("Sign-in needed · 14:30" 등)
   - 설정의 Check 버튼이 입력 중인 경로 사용
 - 남긴 한계: 제한시간 초과 시 CodexBar가 띄운 손자 프로세스는 따로 종료하지 않음. 취소된 시도도 1시간 쉬기 시작 시각을 갱신함 (영향 작음).
+
+### 9.1 실제 앱 문제와 해결 (2026-12-06)
+
+| 증상 (사용자 보고) | 원인 | 해결 |
+|---|---|---|
+| Claude, Antigravity 값을 못 가져옴 | helper가 사용자 로그인 세션에 참여하지 않아 키체인 접근 불가 → Claude는 브라우저 쿠키 복호화 실패(`kind:provider,cookie`), Antigravity는 60초 시간 초과. Codex는 파일만 읽어서 성공 | helper Info.plist에 `JoinExistingSession = true`. 실측: codex 3.5초, antigravity 7.9초, claude 10.6초 모두 성공 |
+| 설정에 Sample data가 보임 | 데이터 소스 선택지에 샘플이 남아 있었음 | 선택지 제거, 항상 CodexBar |
+
+진단 과정에서 실행 방식을 `Process`에서 `posix_spawn`으로 바꿨다. CodexBar를 자기 프로세스 그룹에서 실행하므로, 시간 초과 때 CodexBar가 띄운 하위 프로세스까지 함께 종료된다(§9의 남긴 한계 해소). 함께 시도한 responsibility disclaim(비공개 API)은 원인이 아니어서 제거했다.

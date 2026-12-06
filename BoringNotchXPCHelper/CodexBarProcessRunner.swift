@@ -142,21 +142,51 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         return env
     }
 
+    /// Spawns the CLI with posix_spawn so that:
+    /// - it runs in its OWN PROCESS GROUP, so a timeout also stops the tools CodexBar started;
+    /// - only stdin(/dev/null)/stdout/stderr are inherited (POSIX_SPAWN_CLOEXEC_DEFAULT).
     func run(executable: URL, arguments: [String], timeoutOverride: TimeInterval? = nil) -> CodexBarRunResult {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.environment = minimalEnvironment()
-        process.standardInput = FileHandle.nullDevice
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
+        var outFDs: [Int32] = [-1, -1]
+        var errFDs: [Int32] = [-1, -1]
+        guard pipe(&outFDs) == 0 else { return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data()) }
+        guard pipe(&errFDs) == 0 else {
+            close(outFDs[0]); close(outFDs[1])
+            return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data())
+        }
+
+        var fileActions: posix_spawn_file_actions_t? = nil
+        posix_spawn_file_actions_init(&fileActions)
+        defer { posix_spawn_file_actions_destroy(&fileActions) }
+        posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_adddup2(&fileActions, outFDs[1], 1)
+        posix_spawn_file_actions_adddup2(&fileActions, errFDs[1], 2)
+
+        var attributes: posix_spawnattr_t? = nil
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP))
+        posix_spawnattr_setpgroup(&attributes, 0)
+
+        let argv = [executable.path] + arguments
+        let envp = minimalEnvironment().map { "\($0.key)=\($0.value)" }
+        var pid: pid_t = 0
+        let spawnResult = withCStringArray(argv) { cArgv in
+            withCStringArray(envp) { cEnvp in
+                posix_spawn(&pid, executable.path, &fileActions, &attributes, cArgv, cEnvp)
+            }
+        }
+        close(outFDs[1])
+        close(errFDs[1])
+        let stdoutHandle = FileHandle(fileDescriptor: outFDs[0], closeOnDealloc: true)
+        let stderrHandle = FileHandle(fileDescriptor: errFDs[0], closeOnDealloc: true)
+        guard spawnResult == 0 else {
+            return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data())
+        }
 
         let collector = OutputCollector(stdoutLimit: maxStdout, stderrLimit: maxStderr)
         let stdoutEOF = DispatchSemaphore(value: 0)
         let stderrEOF = DispatchSemaphore(value: 0)
-        stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
+        stdoutHandle.readabilityHandler = { handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
@@ -165,7 +195,7 @@ final class CodexBarProcessRunner: @unchecked Sendable {
                 collector.appendStdout(chunk)
             }
         }
-        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+        stderrHandle.readabilityHandler = { handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
@@ -174,51 +204,54 @@ final class CodexBarProcessRunner: @unchecked Sendable {
                 collector.countStderr(chunk.count)   // drained, never stored
             }
         }
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-
-        do {
-            try process.run()
-        } catch {
-            stdoutPipe.fileHandleForReading.readabilityHandler = nil
-            stderrPipe.fileHandleForReading.readabilityHandler = nil
-            return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data())
-        }
 
         let deadline = Date().addingTimeInterval(timeoutOverride ?? timeout)
+        var waitStatus: Int32 = 0
+        var exited = false
         var timedOut = false
         var tooLarge = false
-        var didExit = false
         while true {
-            if exited.wait(timeout: .now() + 0.05) == .success { didExit = true; break }
+            let r = waitpid(pid, &waitStatus, WNOHANG)
+            if r == pid || (r == -1 && errno != EINTR) { exited = r == pid; break }
             if collector.stdoutOverLimit { tooLarge = true; break }
             if Date() >= deadline { timedOut = true; break }
+            usleep(50_000)
         }
-        if !didExit {
-            // Known limit: only the direct child is signalled; tools CodexBar spawned may outlive it.
-            process.terminate()   // SIGTERM
-            if exited.wait(timeout: .now() + killGrace) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                _ = exited.wait(timeout: .now() + killGrace)
+        if !exited && (timedOut || tooLarge) {
+            killpg(pid, SIGTERM)   // the whole group: CodexBarCLI and anything it started
+            let graceEnd = Date().addingTimeInterval(killGrace)
+            while Date() < graceEnd {
+                if waitpid(pid, &waitStatus, WNOHANG) == pid { exited = true; break }
+                usleep(50_000)
+            }
+            if !exited {
+                killpg(pid, SIGKILL)
+                exited = waitpid(pid, &waitStatus, 0) == pid
             }
         }
         // Let the readers reach EOF briefly; children that keep the pipe open must not hang us.
+        // Not closed explicitly while a handler may still run; the handles close on deinit.
         _ = stdoutEOF.wait(timeout: .now() + 1)
         _ = stderrEOF.wait(timeout: .now() + 1)
-        // Not closed explicitly: a handler could still be inside `availableData` (a lingering
-        // grandchild holding the pipe), and closing under it would raise. The Pipe closes on deinit.
-        stdoutPipe.fileHandleForReading.readabilityHandler = nil
-        stderrPipe.fileHandleForReading.readabilityHandler = nil
+        stdoutHandle.readabilityHandler = nil
+        stderrHandle.readabilityHandler = nil
 
-        // A signal is not an exit code (e.g. SIGILL=4 must not read as CodexBar's "timeout" code 4).
-        let exitCode: Int32 = (process.isRunning || process.terminationReason == .uncaughtSignal)
-            ? -1 : process.terminationStatus
+        // Exit code only for a normal exit; a signal is not an exit code (SIGILL=4 ≠ CodexBar's 4).
+        let normalExit = exited && (waitStatus & 0x7f) == 0
+        let exitCode: Int32 = normalExit ? (waitStatus >> 8) & 0xff : -1
         if timedOut { return CodexBarRunResult(status: .timedOut, exitCode: exitCode, stdout: Data()) }
         if tooLarge || collector.stdoutOverLimit {
             return CodexBarRunResult(status: .outputTooLarge, exitCode: exitCode, stdout: Data())
         }
         return CodexBarRunResult(status: .completed, exitCode: exitCode, stdout: collector.stdout)
     }
+}
+
+/// Calls `body` with a NULL-terminated C string array that lives for the duration of the call.
+private func withCStringArray<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> R) -> R {
+    let cStrings: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) } + [nil]
+    defer { cStrings.forEach { free($0) } }
+    return cStrings.withUnsafeBufferPointer { body($0.baseAddress!) }
 }
 
 /// Thread-safe output accumulator. stdout is kept up to its limit; stderr is only counted.

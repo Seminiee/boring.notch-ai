@@ -22,33 +22,14 @@ enum AIRefreshInterval: Int, CaseIterable, Defaults.Serializable, Identifiable {
     var displayName: String { "\(rawValue) min" }
 }
 
-/// Which data source feeds the AI page.
-enum AIDataSource: String, CaseIterable, Defaults.Serializable {
-    /// Real usage through the CodexBar CLI (run by the XPC helper). Default.
-    case codexBar
-    /// Synthetic values for previews and UI checks; always labelled SAMPLE DATA.
-    case fixture
-
-    var displayName: String {
-        switch self {
-        case .codexBar: return "CodexBar (real usage)"
-        case .fixture: return "Sample data"
-        }
-    }
-}
-
-extension FixtureScenario: Defaults.Serializable {}
-
 extension Defaults.Keys {
     static let aiControlCenterEnabled = Key<Bool>("aiControlCenterEnabled", default: true)
     static let aiProviderCodexEnabled = Key<Bool>("aiProviderCodexEnabled", default: true)
     static let aiProviderClaudeEnabled = Key<Bool>("aiProviderClaudeEnabled", default: true)
     static let aiProviderAntigravityEnabled = Key<Bool>("aiProviderAntigravityEnabled", default: true)
     static let aiRefreshInterval = Key<AIRefreshInterval>("aiRefreshInterval", default: .fifteen)
-    static let aiDataSource = Key<AIDataSource>("aiDataSource", default: .codexBar)
     /// Optional CodexBarCLI path; empty = standard install locations. The helper verifies the signature.
     static let aiCodexBarPath = Key<String>("aiCodexBarPath", default: "")
-    static let aiFixtureScenario = Key<FixtureScenario>("aiFixtureScenario", default: .normal)
 }
 
 extension AIProvider {
@@ -96,7 +77,7 @@ final class AIControlCenterController {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(keys: .aiDataSource, .aiFixtureScenario, .aiCodexBarPath, options: [])
+        Defaults.publisher(.aiCodexBarPath, options: [])
             .sink { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
@@ -161,12 +142,8 @@ final class AIControlCenterController {
     }
 
     private static func makeSource() -> QuotaProvider {
-        switch Defaults[.aiDataSource] {
-        case .codexBar:
-            let path = Defaults[.aiCodexBarPath].trimmingCharacters(in: .whitespacesAndNewlines)
-            return CodexBarQuotaProvider(executablePath: path.isEmpty ? nil : path)
-        case .fixture:
-            return FixtureQuotaProvider(scenario: Defaults[.aiFixtureScenario])
-        }
+        // Real usage only. Sample data (FixtureQuotaProvider) is for previews and tests.
+        let path = Defaults[.aiCodexBarPath].trimmingCharacters(in: .whitespacesAndNewlines)
+        return CodexBarQuotaProvider(executablePath: path.isEmpty ? nil : path)
     }
 }
