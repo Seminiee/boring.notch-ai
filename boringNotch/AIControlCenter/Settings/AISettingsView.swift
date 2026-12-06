@@ -48,7 +48,8 @@ struct AISettingsView: View {
                 }
                 HStack {
                     Button("Refresh now") { manager.refresh() }
-                        .disabled(manager.isRefreshing)
+                        .disabled(manager.isRefreshing || !manager.fetchingAllowed)
+                        .help(manager.fetchingAllowed ? "" : "Allow CodexBar access first (Usage source below)")
                     Spacer()
                     if let date = manager.lastSuccessfulRefreshAt {
                         Text("Last synced \(date.formatted(date: .abbreviated, time: .shortened))")
@@ -71,6 +72,9 @@ struct AISettingsView: View {
                 }
                 TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
                     .onSubmit { codexBarPath = pathDraft; checkCodexBar() }
+                Defaults.Toggle(key: .aiCodexBarConsent) {
+                    Text("Allow CodexBar to read my sign-ins to fetch usage")
+                }
             } header: {
                 Text("Usage source")
             } footer: {

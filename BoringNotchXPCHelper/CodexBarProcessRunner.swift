@@ -24,6 +24,7 @@ enum CodexBarRunStatus: Int, Sendable {
     case outputTooLarge = 3
     case launchFailed = 4
     case invalidRequest = 5
+    case cancelled = 6
 }
 
 struct CodexBarRunResult: Sendable {
@@ -47,6 +48,37 @@ final class CodexBarProcessRunner: @unchecked Sendable {
     let killGrace: TimeInterval
     let homeDirectory: String
 
+    /// Cancellation by epoch: every request carries the app's epoch at the time it was made.
+    /// `cancel(before:)` stops runs with a smaller epoch — running ones (SIGTERM to the process
+    /// group, escalated to SIGKILL by the run loop) and ones not yet spawned. Message order between
+    /// a cancel and newer requests therefore does not matter: newer runs are never affected.
+    private let activeLock = NSLock()
+    private var activeGroups: [pid_t: Int] = [:]   // process group → request epoch
+    private var cancelledGroups: Set<pid_t> = []
+    private var cancelledBefore = Int.min
+
+    func cancel(before epoch: Int) {
+        activeLock.lock()
+        cancelledBefore = max(cancelledBefore, epoch)
+        let groups = activeGroups.filter { $0.value < epoch }.map(\.key)
+        cancelledGroups.formUnion(groups)
+        activeLock.unlock()
+        for group in groups { killpg(group, SIGTERM) }
+    }
+
+    /// Stops every run in progress and every request made so far.
+    func cancelAll() { cancel(before: Int.max) }
+
+    private func isCancelled(epoch: Int) -> Bool {
+        activeLock.lock(); defer { activeLock.unlock() }
+        return epoch < cancelledBefore
+    }
+
+    private func wasCancelled(_ pid: pid_t) -> Bool {
+        activeLock.lock(); defer { activeLock.unlock() }
+        return cancelledGroups.contains(pid)
+    }
+
     init(
         requirement: String? = CodexBarProcessRunner.codexBarRequirement,
         timeout: TimeInterval = 60,
@@ -65,15 +97,17 @@ final class CodexBarProcessRunner: @unchecked Sendable {
 
     // MARK: - Public entry points
 
-    func runUsage(providerID: String, customPath: String?) -> CodexBarRunResult {
+    func runUsage(providerID: String, customPath: String?, epoch: Int = Int.max - 1) -> CodexBarRunResult {
         guard Self.allowedProviders.contains(providerID) else {
             return CodexBarRunResult(status: .invalidRequest, exitCode: -1, stdout: Data())
         }
+        if isCancelled(epoch: epoch) { return CodexBarRunResult(status: .cancelled, exitCode: -1, stdout: Data()) }
         guard let executable = resolveExecutable(customPath: customPath) else {
             return CodexBarRunResult(status: .notFound, exitCode: -1, stdout: Data())
         }
         return run(executable: executable,
-                   arguments: ["usage", "--provider", providerID, "--format", "json", "--json-only"])
+                   arguments: ["usage", "--provider", providerID, "--format", "json", "--json-only"],
+                   epoch: epoch)
     }
 
     /// "CodexBar 0.85.0" style version string, or nil if not found / not verifiable.
@@ -145,7 +179,9 @@ final class CodexBarProcessRunner: @unchecked Sendable {
     /// Spawns the CLI with posix_spawn so that:
     /// - it runs in its OWN PROCESS GROUP, so a timeout also stops the tools CodexBar started;
     /// - only stdin(/dev/null)/stdout/stderr are inherited (POSIX_SPAWN_CLOEXEC_DEFAULT).
-    func run(executable: URL, arguments: [String], timeoutOverride: TimeInterval? = nil) -> CodexBarRunResult {
+    func run(executable: URL, arguments: [String], timeoutOverride: TimeInterval? = nil, epoch: Int = Int.max - 1) -> CodexBarRunResult {
+        // Last check before anything is started (the signature check above can take a moment).
+        if isCancelled(epoch: epoch) { return CodexBarRunResult(status: .cancelled, exitCode: -1, stdout: Data()) }
         var outFDs: [Int32] = [-1, -1]
         var errFDs: [Int32] = [-1, -1]
         guard pipe(&outFDs) == 0 else { return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data()) }
@@ -182,6 +218,15 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         guard spawnResult == 0 else {
             return CodexBarRunResult(status: .launchFailed, exitCode: -1, stdout: Data())
         }
+        activeLock.lock()
+        activeGroups[pid] = epoch
+        let cancelledMeanwhile = epoch < cancelledBefore   // cancel arrived between check and spawn
+        if cancelledMeanwhile { cancelledGroups.insert(pid) }
+        activeLock.unlock()
+        if cancelledMeanwhile { killpg(pid, SIGTERM) }
+        defer {
+            activeLock.lock(); activeGroups[pid] = nil; cancelledGroups.remove(pid); activeLock.unlock()
+        }
 
         let collector = OutputCollector(stdoutLimit: maxStdout, stderrLimit: maxStderr)
         let stdoutEOF = DispatchSemaphore(value: 0)
@@ -214,10 +259,12 @@ final class CodexBarProcessRunner: @unchecked Sendable {
             let r = waitpid(pid, &waitStatus, WNOHANG)
             if r == pid || (r == -1 && errno != EINTR) { exited = r == pid; break }
             if collector.stdoutOverLimit { tooLarge = true; break }
+            if wasCancelled(pid) { break }
             if Date() >= deadline { timedOut = true; break }
             usleep(50_000)
         }
-        if !exited && (timedOut || tooLarge) {
+        let cancelled = wasCancelled(pid)
+        if !exited && (timedOut || tooLarge || cancelled) {
             killpg(pid, SIGTERM)   // the whole group: CodexBarCLI and anything it started
             let graceEnd = Date().addingTimeInterval(killGrace)
             while Date() < graceEnd {
@@ -239,6 +286,7 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         // Exit code only for a normal exit; a signal is not an exit code (SIGILL=4 ≠ CodexBar's 4).
         let normalExit = exited && (waitStatus & 0x7f) == 0
         let exitCode: Int32 = normalExit ? (waitStatus >> 8) & 0xff : -1
+        if cancelled { return CodexBarRunResult(status: .cancelled, exitCode: exitCode, stdout: Data()) }
         if timedOut { return CodexBarRunResult(status: .timedOut, exitCode: exitCode, stdout: Data()) }
         if tooLarge || collector.stdoutOverLimit {
             return CodexBarRunResult(status: .outputTooLarge, exitCode: exitCode, stdout: Data())

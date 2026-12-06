@@ -22,9 +22,12 @@ import Foundation
     func setScreenBrightness(_ value: Float, with reply: @escaping (Bool) -> Void)
     // AI Control Center (fork): run the CodexBar CLI outside the app sandbox.
     // reply(stdout, exitCode, CodexBarRunStatus raw value). See docs/PHASE2_DESIGN.md.
-    func runCodexBarUsage(_ providerID: String, executablePath: String?, with reply: @escaping (Data?, Int32, Int) -> Void)
+    // `epoch`: the app's cancel epoch when the request was made (see cancelCodexBarRuns).
+    func runCodexBarUsage(_ providerID: String, executablePath: String?, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void)
     // reply(version string such as "CodexBar 0.85.0", or nil if not found / not verified)
     func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void)
+    // Stop CodexBar runs requested with an epoch smaller than `epoch` (running or not yet started).
+    func cancelCodexBarRuns(before epoch: Int)
 }
 
 /*

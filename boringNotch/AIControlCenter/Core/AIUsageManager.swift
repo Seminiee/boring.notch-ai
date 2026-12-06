@@ -22,6 +22,16 @@ final class AIUsageManager: ObservableObject {
     }
 
     private(set) var source: QuotaProvider
+
+    /// When false (e.g. the user has not yet agreed to let CodexBar read their logins), refreshes
+    /// do nothing: no provider is asked. Turning it off also stops work in flight.
+    /// The app sets this from the stored consent right when it creates the manager (before any
+    /// refresh can run), so the app is fail-closed; the default only matters for tests and previews.
+    @Published var fetchingAllowed: Bool = true {
+        didSet {
+            if !fetchingAllowed { cancelInFlight() }
+        }
+    }
     var isFixtureSource: Bool { source.isFixture }
 
     private var refreshTask: Task<Void, Never>?
@@ -69,6 +79,7 @@ final class AIUsageManager: ObservableObject {
     @discardableResult
     func refresh(manual: Bool = true) -> Task<Void, Never> {
         if let running = refreshTask { return running }
+        guard fetchingAllowed else { return Task {} }
 
         // Rule 10 (docs/PHASE2_DESIGN.md): automatic refreshes leave providers that need sign-in or
         // whose tool is missing alone for `quietPeriod`, so CodexBar is not asked again and again
@@ -134,6 +145,12 @@ final class AIUsageManager: ObservableObject {
             // A cancelled attempt says nothing about the data: keep the previous snapshot AND the
             // previous error, so a stale value is not promoted back to "fresh".
             break
+        case .failure(.authRequired(let message)):
+            // Signed out or switched account: the cached values may belong to another account, so
+            // they are not shown any more (REQUIREMENTS §5.1). Only the sign-in hint remains.
+            state.snapshot = nil
+            state.succeededAt = nil
+            state.lastError = QuotaFetchError.authRequired(message).sanitized
         case .failure(let error):
             // Keep the last successful snapshot (shown as stale); never synthesize values.
             state.lastError = error.sanitized
@@ -163,6 +180,9 @@ final class AIUsageManager: ObservableObject {
     }
 
     private func cancelInFlight() {
+        if refreshTask != nil {
+            source.cancelAll()   // stop CLI runs the helper already started
+        }
         refreshTask?.cancel()
         refreshTask = nil
         isRefreshing = false

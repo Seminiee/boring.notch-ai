@@ -6,6 +6,7 @@
 //  because the open notch height is fixed (`openNotchSize`, sizing/matters.swift).
 //
 
+import Defaults
 import SwiftUI
 
 struct AIUsageView: View {
@@ -13,6 +14,8 @@ struct AIUsageView: View {
     var openSettings: @MainActor () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Shown only for the real source: sample data needs no consent.
+    @Default(.aiCodexBarConsent) private var consent
 
     @MainActor
     init(manager: AIUsageManager? = nil, openSettings: @escaping @MainActor () -> Void = AIUsageView.defaultOpenSettings) {
@@ -24,7 +27,9 @@ struct AIUsageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             topBar
-            if manager.enabledProviders.isEmpty {
+            if !consent && !manager.isFixtureSource {
+                consentCard
+            } else if manager.enabledProviders.isEmpty {
                 Text("No AI providers enabled. Turn them on in AI settings.")
                     .font(.system(size: 11))
                     .foregroundStyle(AITheme.secondaryText)
@@ -40,11 +45,39 @@ struct AIUsageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
+            guard consent || manager.isFixtureSource else { return }
             // First visit before the first auto refresh finished: load now (coalesced if running).
             if manager.enabledProviders.contains(where: { manager.state(for: $0).status == .idle }) {
                 manager.refresh()
             }
         }
+    }
+
+    /// REQUIREMENTS §6: ask before CodexBar reads the user's sign-ins for the first time.
+    private var consentCard: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Show your AI usage limits?")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AITheme.primaryText)
+                Text("CodexBar reads your Codex, Claude and Antigravity sign-ins on this Mac (browser session, Keychain, CLI files) to fetch usage. boring.notch stores no tokens or cookies.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AITheme.secondaryText)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Allow") { consent = true }   // no Return shortcut: consent must be a deliberate click
+                .controlSize(.small)
+                .accessibilityHint("Lets CodexBar read your sign-ins to show usage")
+            Button("Not now", action: openSettings)
+                .controlSize(.small)
+                .buttonStyle(.plain)
+                .foregroundStyle(AITheme.secondaryText)
+        }
+        .padding(AITheme.cardPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: AITheme.cardCornerRadius, style: .continuous).fill(AITheme.card))
     }
 
     private var topBar: some View {
@@ -85,8 +118,8 @@ struct AIUsageView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(AITheme.primaryText)
-            .disabled(manager.isRefreshing)
-            .help("Refresh")
+            .disabled(manager.isRefreshing || !manager.fetchingAllowed)
+            .help(manager.fetchingAllowed ? "Refresh" : "Allow CodexBar access first")
             .accessibilityLabel(manager.isRefreshing ? "Refreshing" : "Refresh AI usage")
 
             Button(action: openSettings) {

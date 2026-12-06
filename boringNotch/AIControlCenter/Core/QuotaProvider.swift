@@ -13,6 +13,14 @@ protocol QuotaProvider: Sendable {
 
     /// Fetches the current usage for one provider. Must honour task cancellation.
     func fetchUsage(for provider: AIProvider) async throws -> UsageSnapshot
+
+    /// Stops work already handed to an external process (e.g. CodexBar runs in the XPC helper).
+    /// Called when the manager abandons in-flight fetches. Default: nothing to stop.
+    func cancelAll()
+}
+
+extension QuotaProvider {
+    func cancelAll() {}
 }
 
 /// Synthetic scenarios used for previews and Phase 1 UI review. NEVER real data.

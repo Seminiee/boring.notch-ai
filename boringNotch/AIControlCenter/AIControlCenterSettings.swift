@@ -28,6 +28,9 @@ extension Defaults.Keys {
     static let aiProviderClaudeEnabled = Key<Bool>("aiProviderClaudeEnabled", default: true)
     static let aiProviderAntigravityEnabled = Key<Bool>("aiProviderAntigravityEnabled", default: true)
     static let aiRefreshInterval = Key<AIRefreshInterval>("aiRefreshInterval", default: .fifteen)
+    /// The user agreed that CodexBar may read their sign-ins (browser session, Keychain, CLI files)
+    /// to fetch usage (REQUIREMENTS §6). Until then nothing is fetched.
+    static let aiCodexBarConsent = Key<Bool>("aiCodexBarConsent", default: false)
     /// Optional CodexBarCLI path; empty = standard install locations. The helper verifies the signature.
     static let aiCodexBarPath = Key<String>("aiCodexBarPath", default: "")
 }
@@ -56,6 +59,7 @@ final class AIControlCenterController {
             source: Self.makeSource(),
             enabledProviders: Self.enabledProvidersFromDefaults()
         )
+        manager.fetchingAllowed = Defaults[.aiCodexBarConsent]
     }
 
     /// Called once at app launch. Safe to call repeatedly.
@@ -85,6 +89,10 @@ final class AIControlCenterController {
                     if Defaults[.aiControlCenterEnabled] { self.manager.refresh() }
                 }
             }
+            .store(in: &cancellables)
+
+        Defaults.publisher(.aiCodexBarConsent, options: [])
+            .sink { [weak self] _ in Task { @MainActor in self?.applyEnabledState() } }
             .store(in: &cancellables)
 
         Defaults.publisher(.aiRefreshInterval, options: [])
@@ -125,13 +133,15 @@ final class AIControlCenterController {
     }
 
     private func applyEnabledState() {
-        if Defaults[.aiControlCenterEnabled] {
+        manager.fetchingAllowed = Defaults[.aiCodexBarConsent]
+        if Defaults[.aiControlCenterEnabled] && Defaults[.aiCodexBarConsent] {
             manager.startAutoRefresh(interval: Defaults[.aiRefreshInterval].duration)
         } else {
             manager.shutdown()
             // Keep the selected tab consistent with what is shown: the AI tab disappears, so do not
             // leave `currentView` on `.ai` (ContentView would show Home with no tab selected).
-            if BoringViewCoordinator.shared.currentView == .ai {
+            // Not when only consent is missing: the AI tab stays and shows the consent card.
+            if !Defaults[.aiControlCenterEnabled], BoringViewCoordinator.shared.currentView == .ai {
                 BoringViewCoordinator.shared.currentView = .home
             }
         }

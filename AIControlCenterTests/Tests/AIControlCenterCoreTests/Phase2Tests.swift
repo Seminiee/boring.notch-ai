@@ -112,12 +112,14 @@ final class CodexBarProcessRunnerTests: XCTestCase {
         let marker = dir.url.appendingPathComponent("child.pid").path
         // A child that would outlive its parent if only the parent were signalled.
         let path = try dir.script("cli", "sleep 30 & echo $! > '\(marker)'; wait")
-        let result = runner(timeout: 1).runUsage(providerID: "codex", customPath: path)
+        // 5 s, not 1 s: macOS may scan a freshly written executable for over a second before it starts.
+        let result = runner(timeout: 5).runUsage(providerID: "codex", customPath: path)
         XCTAssertEqual(result.status, .timedOut)
         let childPID = Int32(try String(contentsOfFile: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         XCTAssertGreaterThan(childPID, 0)
         usleep(200_000)
         XCTAssertNotEqual(kill(childPID, 0), 0, "child process must be gone")
+        withExtendedLifetime(dir) {}   // keep the temp dir (and the marker file) until here
     }
 
     func testTildePathIsExpanded() throws {
@@ -160,11 +162,12 @@ final class CodexBarProcessRunnerTests: XCTestCase {
         let pairs: [(CodexBarRunStatus, CodexBarRunOutcome)] = [
             (.completed, .completed), (.notFound, .notFound), (.timedOut, .timedOut),
             (.outputTooLarge, .outputTooLarge), (.launchFailed, .launchFailed), (.invalidRequest, .invalidRequest),
+            (.cancelled, .cancelled),
         ]
         for (helper, app) in pairs {
             XCTAssertEqual(helper.rawValue, app.rawValue, "\(helper)")
         }
-        XCTAssertNil(CodexBarRunOutcome(rawValue: 6), "keep both enums the same size")
+        XCTAssertNil(CodexBarRunOutcome(rawValue: 7), "keep both enums the same size")
     }
 }
 
@@ -213,6 +216,7 @@ final class CodexBarResultInterpreterTests: XCTestCase {
         if case .invalidResponse? = status(3) {} else { XCTFail() }
         if case .providerFailure? = status(4) {} else { XCTFail() }
         if case .invalidResponse? = status(5) {} else { XCTFail() }
+        XCTAssertEqual(status(6), .cancelled)
         if case .invalidResponse? = status(99) {} else { XCTFail() }
     }
 

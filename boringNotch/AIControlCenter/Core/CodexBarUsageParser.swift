@@ -88,6 +88,12 @@ enum CodexBarUsageParser {
             }
             windows.append(parseWindow(id: key, raw: raw, labelOverride: labels[key] as? String))
         }
+        // A usage object without any known window key is a shape we do not understand: fail the
+        // provider (cached values stay, marked stale) instead of reporting an empty success.
+        let windowKeys = ["primary", "secondary", "tertiary", "extraRateWindows"]
+        if !windowKeys.contains(where: { usage.keys.contains($0) }) {
+            return .failure(provider, .invalidResponse("No usage windows in CodexBar response"))
+        }
         // Antigravity (0.85.0): `extraRateWindows: [{title, window: {...}, id}]`. The source id is opaque
         // and possibly account-specific, so it is not kept; a positional id is used instead.
         if let extrasValue = usage["extraRateWindows"], !(extrasValue is NSNull) {
@@ -142,6 +148,20 @@ enum CodexBarUsageParser {
     ///   OR a plain number/version ("4", "2.5").
     /// A word that mixes letters and digits ("sk-test12345", "abc123", "v2") is never accepted,
     /// whatever its length, so token-like values cannot pass.
+    /// Words CodexBar (0.85.0) and the providers use for limit windows, models and plans.
+    /// Unknown words → the app's own default label (never shown as-is).
+    static let knownLabelWords: Set<String> = [
+        // windows
+        "session", "weekly", "daily", "monthly", "hourly", "window", "limit", "limits", "usage",
+        "extra", "credits", "requests", "tokens", "five", "hour", "hours", "day", "days", "week",
+        // providers / models
+        "codex", "gpt", "mini", "nano", "claude", "sonnet", "opus", "haiku", "gemini", "models",
+        "model", "flash", "lite", "antigravity", "agent", "review", "code",
+        // plans / tiers
+        "free", "plus", "pro", "max", "ultra", "team", "business", "enterprise", "edu",
+        "standard", "premium", "beta", "preview", "x",
+    ]
+
     static func plainDisplayText(_ raw: String, maxLength: Int) -> String? {
         let text = raw.trimmingCharacters(in: .whitespaces)
         // No line breaks or tabs anywhere (ICU `$` would otherwise accept "Session\n").
@@ -157,9 +177,12 @@ enum CodexBarUsageParser {
                 core = core.dropFirst().dropLast()
             }
             let w = String(core)
-            let ok = w.range(of: letterWord, options: .regularExpression) != nil
-                || w.range(of: numberWord, options: .regularExpression) != nil
-            if !ok { return nil }
+            if w.range(of: numberWord, options: .regularExpression) != nil { continue }
+            // Letter words must also be known vocabulary (each hyphen part): a letters-only secret
+            // ("abcdefXYZ") has the right shape but is not a word CodexBar uses for limits.
+            guard w.range(of: letterWord, options: .regularExpression) != nil,
+                  w.lowercased().split(separator: "-").allSatisfy({ knownLabelWords.contains(String($0)) })
+            else { return nil }
         }
         // The first word must be a letter word (labels start with a name, not a number).
         guard words[0].first.map({ $0.isLetter || $0 == "(" }) == true else { return nil }

@@ -17,6 +17,7 @@ enum CodexBarRunOutcome: Int, Sendable {
     case outputTooLarge = 3
     case launchFailed = 4
     case invalidRequest = 5
+    case cancelled = 6
 }
 
 enum CodexBarResultInterpreter {
@@ -45,6 +46,7 @@ enum CodexBarResultInterpreter {
         case .outputTooLarge: return .failure(.invalidResponse("CodexBar response too large"))
         case .launchFailed: return .failure(.providerFailure("Could not start CodexBar"))
         case .invalidRequest: return .failure(.invalidResponse("Request rejected by helper"))
+        case .cancelled: return .failure(.cancelled)
         case .completed: break
         }
 

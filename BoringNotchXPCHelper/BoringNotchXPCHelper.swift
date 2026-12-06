@@ -16,11 +16,11 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
     private let codexBarRunner = CodexBarProcessRunner()
 
-    @objc func runCodexBarUsage(_ providerID: String, executablePath: String?, with reply: @escaping (Data?, Int32, Int) -> Void) {
+    @objc func runCodexBarUsage(_ providerID: String, executablePath: String?, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void) {
         let runner = codexBarRunner
         DispatchQueue.global(qos: .utility).async {
             let started = Date()
-            let result = runner.runUsage(providerID: providerID, customPath: executablePath)
+            let result = runner.runUsage(providerID: providerID, customPath: executablePath, epoch: epoch)
             Self.recordRun(providerID: providerID, result: result, seconds: Date().timeIntervalSince(started))
             reply(result.stdout, result.exitCode, result.status.rawValue)
         }
@@ -61,6 +61,10 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             try? kept.write(to: file, atomically: true, encoding: .utf8)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
+    }
+
+    @objc func cancelCodexBarRuns(before epoch: Int) {
+        codexBarRunner.cancel(before: epoch)
     }
 
     @objc func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void) {

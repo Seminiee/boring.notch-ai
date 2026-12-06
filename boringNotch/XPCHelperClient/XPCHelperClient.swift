@@ -245,13 +245,26 @@ final class XPCHelperClient: NSObject {
     // MARK: - AI Control Center (fork): CodexBar CLI, run by the unsandboxed helper
 
     /// Raw CLI result; the app interprets it (CodexBarResultInterpreter). Throws if XPC fails.
-    nonisolated func runCodexBarUsage(providerID: String, executablePath: String?) async throws -> (stdout: Data, exitCode: Int32, status: Int) {
+    nonisolated func runCodexBarUsage(providerID: String, executablePath: String?, epoch: Int) async throws -> (stdout: Data, exitCode: Int32, status: Int) {
+        try Task.checkCancellation()   // do not even send a request for an abandoned fetch
         let service = await MainActor.run {
             ensureRemoteService()
         }
+        try Task.checkCancellation()
         return try await service.withContinuation { service, continuation in
-            service.runCodexBarUsage(providerID, executablePath: executablePath) { stdout, exitCode, status in
+            service.runCodexBarUsage(providerID, executablePath: executablePath, epoch: epoch) { stdout, exitCode, status in
                 continuation.resume(returning: (stdout ?? Data(), exitCode, status))
+            }
+        }
+    }
+
+    nonisolated func cancelCodexBarRuns(before epoch: Int) {
+        Task {
+            let service = await MainActor.run {
+                ensureRemoteService()
+            }
+            try? await service.withService { service in
+                service.cancelCodexBarRuns(before: epoch)
             }
         }
     }

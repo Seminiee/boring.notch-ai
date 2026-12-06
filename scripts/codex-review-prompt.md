@@ -1,4 +1,5 @@
 You are an independent code reviewer for this repository. Do not modify any files.
+Static review only: do NOT run xcodebuild, swift build or swift test (they cannot work in this read-only sandbox and waste the time limit). Finish within 15 minutes.
 
 1. Read REQUIREMENTS.md and docs/REVIEW_HANDOFF.md first, especially section 8 (previous review rounds and how each finding was handled).
 2. Review all changes in: git diff upstream/main...HEAD, with extra attention to the commits made since the last review round recorded in section 8.

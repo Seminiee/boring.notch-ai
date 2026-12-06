@@ -16,6 +16,13 @@ struct CodexBarQuotaProvider: QuotaProvider {
 
     var isFixture: Bool { false }
 
+    /// Requests carry the epoch current when they are made; cancelling bumps the epoch and tells
+    /// the helper to stop everything older. A cancel delivered late therefore never stops a newer
+    /// fetch, and a request sent just before a cancel is stopped even if it had not started yet.
+    func cancelAll() {
+        XPCHelperClient.shared.cancelCodexBarRuns(before: CancelEpoch.shared.bump())
+    }
+
     func fetchUsage(for provider: AIProvider) async throws -> UsageSnapshot {
         let providerID = CodexBarResultInterpreter.providerID(for: provider)
         let path = executablePath
@@ -44,13 +51,14 @@ struct CodexBarQuotaProvider: QuotaProvider {
     /// calling task — resumes the continuation, once, and the other waiters are cancelled.
     private func requestReply(providerID: String, path: String?) async throws -> (Data, Int32, Int)? {
         let timeout = replyTimeout
+        let epoch = CancelEpoch.shared.current
         let gate = ResumeOnce<(Data, Int32, Int)?>()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 gate.install(continuation)
                 let call = Task {
                     do {
-                        let r = try await XPCHelperClient.shared.runCodexBarUsage(providerID: providerID, executablePath: path)
+                        let r = try await XPCHelperClient.shared.runCodexBarUsage(providerID: providerID, executablePath: path, epoch: epoch)
                         gate.resume(.success((r.stdout, r.exitCode, r.status)))
                     } catch {
                         gate.resume(.failure(error))
@@ -68,6 +76,25 @@ struct CodexBarQuotaProvider: QuotaProvider {
         } onCancel: {
             gate.resume(.failure(CancellationError()))
         }
+    }
+}
+
+/// App-wide cancel epoch for CodexBar requests (see `CodexBarQuotaProvider.cancelAll`).
+private final class CancelEpoch: @unchecked Sendable {
+    static let shared = CancelEpoch()
+    private let lock = NSLock()
+    private var value = 0
+
+    var current: Int {
+        lock.lock(); defer { lock.unlock() }
+        return value
+    }
+
+    /// Increments and returns the new epoch.
+    func bump() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        value += 1
+        return value
     }
 }
 
