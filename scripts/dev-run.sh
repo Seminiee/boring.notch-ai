@@ -4,31 +4,29 @@
 #
 #   scripts/dev-run.sh              # Debug build of THIS checkout (from Xcode's DerivedData)
 #   scripts/dev-run.sh <path.app>   # any other build (e.g. an upstream baseline)
-#   scripts/dev-run.sh --show       # print the latest log with home paths and e-mails redacted
+#   scripts/dev-run.sh --show       # print the latest log without system noise
 #   scripts/dev-run.sh --stop       # quit every running Boring Notch instance
 #
-# Logs: ~/Library/Logs/BoringNotchAI/run-<time>.log (mode 600; latest.log points to the newest).
-# The raw log stays on this Mac and may contain local file paths printed by the app (e.g. Shelf).
-# Share or paste it only through --show.
+# Logs: ~/Library/Logs/BoringNotchAI/run-<time>.log (folder 700, files 600; latest.log = newest).
+# The app's stdout/stderr go through a FIFO and are redacted BEFORE they are written: absolute
+# paths become <path> and e-mail addresses <email>, so the stored log holds neither.
 # The app is started through LaunchServices (`open`), so macOS permissions are attributed
 # to the app itself, not to the terminal.
 set -euo pipefail
+umask 077
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_DIR="$HOME/Library/Logs/BoringNotchAI"
+
+# Same rules as UsageTextSanitizer: any absolute path (not "Asia/Seoul"-style text) and e-mails.
+REDACT_PATH='s#(^|[^A-Za-z0-9._-])~?/([^/[:space:]"<>]+/)*[^/[:space:]"<>]+#\1<path>#g'
+REDACT_EMAIL='s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#<email>#g'
 
 stop_all() {
     osascript -e 'tell application id "com.seminiee.boringnotch.ai" to quit' >/dev/null 2>&1 || true
     osascript -e 'tell application id "theboringteam.boringnotch" to quit' >/dev/null 2>&1 || true
     sleep 1
     pkill -x "Boring Notch" 2>/dev/null || true
-}
-
-redact() {
-    sed -E \
-        -e "s#$HOME#~#g" \
-        -e 's#/(Users|home)/[^/[:space:]"]+#~#g' \
-        -e 's#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#<email>#g'
 }
 
 case "${1:-}" in
@@ -42,7 +40,9 @@ case "${1:-}" in
             echo "No log yet." >&2
             exit 1
         fi
-        grep -v -E "XProtect|XPScripts|Error reading rules" "$LOG_DIR/latest.log" | redact
+        # Logs written before redaction existed are redacted again on display.
+        grep -v -E "XProtect|XPScripts|Error reading rules" "$LOG_DIR/latest.log" \
+            | sed -E -e "$REDACT_PATH" -e "$REDACT_EMAIL"
         exit 0
         ;;
 esac
@@ -67,26 +67,36 @@ if [[ -z "$APP" || ! -d "$APP" ]]; then
 fi
 
 # Only the default build comes from this checkout. Even then the build may predate HEAD, so the
-# value is labelled as the checkout state, not as the build's commit.
+# value is labelled as the checkout state, not as the build's commit. No paths in the header.
 if [[ "$USING_DEFAULT_BUILD" == 1 ]]; then
+    APP_LABEL="this checkout's Debug build"
     GIT_INFO="checkout HEAD $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo n/a) (build time not verified)"
 else
+    APP_LABEL="external app $(basename "$APP")"
     GIT_INFO="n/a (external app)"
 fi
 
 mkdir -p "$LOG_DIR"
 chmod 700 "$LOG_DIR"
-LOG="$LOG_DIR/run-$(date +%Y%m%d-%H%M%S).log"
+STAMP=$(date +%Y%m%d-%H%M%S)
+LOG="$LOG_DIR/run-$STAMP.log"
+FIFO="$LOG_DIR/.pipe-$STAMP"
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
-(umask 077; {
-    echo "# app: ${APP/#$HOME/~}"
+{
+    echo "# app: $APP_LABEL"
     echo "# bundle id: $BUNDLE_ID"
     echo "# git: $GIT_INFO"
     echo "# started: $(date '+%Y-%m-%d %H:%M:%S')"
-} > "$LOG")
+} > "$LOG"
 ln -sf "$LOG" "$LOG_DIR/latest.log"
 
 stop_all
-open -n --stdout "$LOG" --stderr "$LOG" "$APP"
+
+# Redacting writer: lives until the app closes its stdout/stderr, then removes the FIFO.
+mkfifo -m 600 "$FIFO"
+nohup /bin/bash -c 'sed -u -E -e "$2" -e "$3" < "$0" >> "$1"; rm -f "$0"' \
+    "$FIFO" "$LOG" "$REDACT_PATH" "$REDACT_EMAIL" >/dev/null 2>&1 &
+
+open -n --stdout "$FIFO" --stderr "$FIFO" "$APP"
 echo "Running $BUNDLE_ID"
-echo "Log: ${LOG/#$HOME/~}  (view safely with: scripts/dev-run.sh --show)"
+echo "Log: ~/Library/Logs/BoringNotchAI/run-$STAMP.log  (view with: scripts/dev-run.sh --show)"

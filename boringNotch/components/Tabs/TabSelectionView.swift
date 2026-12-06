@@ -31,7 +31,10 @@ struct TabSelectionView: View {
 
     private var visibleTabs: [TabModel] {
         // Original behaviour: Home + Shelf when the shelf is enabled. AI is added on top.
-        var result = shelfEnabled ? tabs : tabs.filter { $0.view != .shelf }
+        // Upstream can still open the Shelf page with the shelf disabled (close() picks .shelf when
+        // items exist); keep its tab visible then so the shown page always has a selected tab.
+        let showShelf = shelfEnabled || coordinator.currentView == .shelf
+        var result = showShelf ? tabs : tabs.filter { $0.view != .shelf }
         if aiEnabled { result.append(aiTab) }
         return result
     }

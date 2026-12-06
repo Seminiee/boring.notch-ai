@@ -112,12 +112,29 @@ enum CodexBarUsageParser {
             // Intentionally NOT using accountEmail / accountOrganization: identifying data stays out of the UI and logs.
             accountLabel: nil,
             planLabel: plan.map { String(formatPlan(UsageTextSanitizer.sanitize($0)).prefix(20)) },
-            source: entry["source"] as? String,
+            source: (entry["source"] as? String).flatMap(normalizedSource),
             fetchedAt: fetchedAt,
             windows: windows,
             isFixture: false
         )
         return .snapshot(snapshot)
+    }
+
+    // MARK: - Source
+
+    /// Source values observed in CodexBar 0.85.0 output or listed in its docs.
+    static let knownSources: Set<String> = [
+        "oauth", "web", "cli", "api", "local", "auto", "openai-web", "codex-cli", "claude",
+        "claude-swap", "tcr", "codexbar-app",
+    ]
+
+    /// Keeps a source label only if it is a known value or a short plain identifier;
+    /// anything else (free text that could carry identifiers) is dropped.
+    static func normalizedSource(_ raw: String) -> String? {
+        let value = raw.lowercased()
+        if knownSources.contains(value) { return value }
+        let plain = value.range(of: #"^[a-z0-9][a-z0-9-]{0,23}$"#, options: .regularExpression) != nil
+        return plain ? value : nil
     }
 
     // MARK: - Window

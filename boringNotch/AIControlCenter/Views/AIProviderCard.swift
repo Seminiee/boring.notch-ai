@@ -133,9 +133,15 @@ struct AIProviderCard: View {
                     QuotaRowView(provider: provider, window: window, now: now)
                 }
                 if windows.count > maxVisibleWindows {
+                    // The notch height is fixed, so extra windows are listed in a tooltip and read
+                    // out by VoiceOver instead of being dropped.
+                    let hidden = windows.dropFirst(maxVisibleWindows)
+                        .map { UsageFormatting.accessibilityLabel(provider: provider, window: $0, now: now) }
                     Text("+\(windows.count - maxVisibleWindows) more")
                         .font(.system(size: 9))
                         .foregroundStyle(AITheme.secondaryText)
+                        .help(hidden.joined(separator: "\n"))
+                        .accessibilityLabel(Text(hidden.joined(separator: ". ")))
                 }
             }
         }

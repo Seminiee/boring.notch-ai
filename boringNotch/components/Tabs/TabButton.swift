@@ -20,6 +20,9 @@ struct TabButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PlainButtonStyle())
+        // Icon-only button: expose its name and selection to VoiceOver (fork; applies to all tabs).
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

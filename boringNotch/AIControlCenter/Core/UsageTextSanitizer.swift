@@ -15,8 +15,9 @@ enum UsageTextSanitizer {
     private static let rules: [(pattern: String, template: String)] = [
         // e-mail addresses
         (#"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}"#, "<email>"),
-        // home directory paths (/Users/<name>/…, /home/<name>/…)
-        (#"/(Users|home)/[^/\s"']+"#, "~"),
+        // any absolute path (/Users/…, /Volumes/…, ~/…); a "/" right after a letter or digit
+        // (e.g. "Asia/Seoul", "1/2") is not treated as a path
+        (#"(?<![A-Za-z0-9._\-])~?/(?:[^/\s"'<>]+/)*[^/\s"'<>]+"#, "<path>"),
         // "Bearer <token>"
         (#"\bBearer\s+\S+"#, "Bearer <redacted>"),
         // key=value / key: value / "key":"value" for secret-looking keys (quotes optional on both sides)

@@ -47,7 +47,8 @@ Test Suite 'CancelledRefreshTests'    Executed 2 tests, with 0 failures   # 리�
 Test Suite 'SettingsRouterTests'      Executed 2 tests, with 0 failures   # 리뷰 1회차 수정
 Test Suite 'MalformedWindowTests'     Executed 4 tests, with 0 failures   # 리뷰 2회차 수정
 Test Suite 'LastSyncedTimeTests'      Executed 2 tests, with 0 failures   # 리뷰 2회차 수정
-Test Suite 'All tests'                Executed 46 tests, with 0 failures (0 unexpected)
+Test Suite 'SuccessPayloadPrivacyTests' Executed 3 tests, with 0 failures # 리뷰 3회차 수정
+Test Suite 'All tests'                Executed 49 tests, with 0 failures (0 unexpected)
 
 $ swift build -Xswiftc -strict-concurrency=complete   # Core
 (경고/오류 0)
@@ -98,8 +99,8 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 
 2026-12-06부터 사용자 요청으로 자동화했다. Claude가 `feature/*` 같은 main 이외 브랜치를 `git push`하면:
 
-1. Claude Code의 PostToolUse hook(`.claude/settings.local.json`, 개인 설정이라 git 제외)이 `scripts/codex-review-hook.sh`를 백그라운드로 실행한다 (`asyncRewake`, 제한 30분). `--dry-run` push는 제외.
-2. `scripts/codex-review.sh`가 `codex exec -s read-only`로 `scripts/codex-review-prompt.md`의 지시를 실행한다. 리뷰어는 파일을 수정할 수 없다. 동시 실행은 잠금 파일로 막는다.
+1. Claude Code의 PostToolUse hook(`.claude/settings.local.json`, 개인 설정이라 git 제외)이 `scripts/codex-review-hook.sh`를 백그라운드로 실행한다 (`asyncRewake`, 제한 30분). `--dry-run` push는 제외. 현재 브랜치의 원격 추적 ref가 `HEAD`와 같을 때만(= 그 커밋이 실제로 원격에 있을 때만) 실행하고, 이미 리뷰한 커밋이면 건너뛴다.
+2. hook이 그 커밋의 SHA를 확정해 `scripts/codex-review.sh <SHA>`에 넘긴다. 스크립트는 그 커밋을 임시 detached worktree로 꺼내 `codex exec -s read-only`로 `scripts/codex-review-prompt.md`의 지시를 실행한다. 리뷰 중 작업 폴더에서 새 커밋을 만들어도 리뷰 대상은 바뀌지 않는다. 보고서 첫 줄에 `<!-- reviewed-commit: SHA -->`를 남긴다. 리뷰어는 파일을 수정할 수 없고, 동시 실행은 잠금으로 막는다. 보고서·진단 로그는 폴더 700, 파일 600.
 3. 보고서는 `~/Library/Logs/BoringNotchAI/reviews/review-<시각>-<sha>.md`(`latest.md`)에 저장되고, hook이 Claude를 깨워 보고서를 전달한다.
 4. Claude는 각 지적을 코드로 검증하고 수정한 뒤 이 문서 §8에 회차를 기록하고 다시 push한다 → 다음 회차가 자동으로 시작된다.
 
@@ -120,7 +121,8 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 |---|---|---|---|---|
 | 1 | Codex (`codex exec -s read-only`, 2026-12-06) | `b7611bb...3bc0328` | **NOT APPROVED** — P0 0, P1 2, P2 8 | 리뷰어가 기존 XCTest 30개 통과를 직접 확인. Xcode 빌드·수동 테스트는 리뷰어가 실행하지 않음 |
 | 2 | Codex (`codex exec -s read-only`, 2026-12-06, 사용자 실행) | `b7611bb...711eb65` | **NOT APPROVED** — P0 0, P1 1 (1회차 P1-2 수정 불충분), P2 8 (1회차 보완 4 + 신규 4) | 리뷰어가 XCTest 39개 통과를 직접 확인 |
-| 3 | Codex (자동 hook) | 2회차 수정 이후 | — | 자동 실행 예정 |
+| 3 | Codex (자동 hook, 첫 자동 실행) | `b7611bb...67be91d` | **NOT APPROVED** — P0 0, P1 2, P2 5 | 2회차 지적 8건 수용, 1건(P2-4 로그 경로) 이월. 리뷰어가 XCTest 46개 통과를 직접 확인 |
+| 4 | Codex (자동 hook) | 3회차 수정 이후 | — | 자동 실행 예정 |
 
 ### 1회차 지적과 처리
 
@@ -154,5 +156,21 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 | 신규 P2-2 | 성공한 서비스를 끄면 "Synced" 시각이 남음 | **수정.** 마지막 동기화 시각을 서비스별 로컬 성공 시각(`succeededAt`) 중 켜져 있는 서비스의 최댓값으로 계산한다. 리뷰어의 재현 절차를 그대로 테스트로 추가. |
 | 신규 P2-3 | 형식이 깨진 창(`"primary":"invalid"`)이 빈 성공 응답이 되어 정상 캐시를 덮어씀 | **수정.** 창 값이 있는데 객체가 아니면 해당 provider를 `invalidResponse`로 실패 처리 → 이전 값은 stale로 유지. `null`은 계속 허용. 테스트 4개. |
 | 신규 P2-4 | 개발 실행 로그에 앱이 출력한 절대 경로가 남음 | **완화.** 로그는 이 Mac에만 두고 권한을 600(폴더 700)으로 제한. `scripts/dev-run.sh --show`가 홈 경로와 이메일을 가려서 보여주며, Claude는 이 명령으로만 로그를 읽는다. 원본 로그 자체를 가리지는 않는다 (앱 출력 경로를 가로채야 해서). |
+
+### 3회차 지적과 처리
+
+모든 지적은 코드와 실행으로 확인했다.
+
+| # | 지적 | 처리 |
+|---|---|---|
+| P1-1 | 자동 리뷰가 실제로 push된 커밋을 보장하지 않음 (명령 문자열만 보고 실행, 매 단계에서 `HEAD`를 다시 읽음) | **수정.** hook은 원격 추적 ref == `HEAD`일 때만 실행하고 SHA를 한 번 확정해 넘긴다. 리뷰는 그 SHA의 임시 worktree에서 실행되고, 보고서 이름·첫 줄·완료 메시지 모두 같은 SHA를 쓴다. 같은 커밋 재리뷰는 건너뛴다. 수동 확인: 이미 리뷰한 커밋에 대해 hook이 바로 종료됨. |
+| P1-2 | 성공 응답의 `source` 원문과 홈 밖 경로(`/Volumes/…`)가 담긴 창 이름이 그대로 저장됨 | **수정.** `source`는 알려진 값이거나 24자 이하 영숫자·하이픈일 때만 저장, 그 외는 버린다. 정리기는 홈뿐 아니라 모든 절대 경로를 `<path>`로 가린다 (`Asia/Seoul` 같은 텍스트는 유지). 리뷰어 재현 절차를 그대로 테스트로 추가 (3개). |
+| P2-1 (이월) | 실행 로그에 앱이 출력한 절대 경로가 저장되고 `--show`에도 나옴 | **수정.** 앱 stdout/stderr를 FIFO로 받아 **저장 전에** 절대 경로→`<path>`, 이메일→`<email>`로 가린다. 로그 머리말에도 경로를 쓰지 않는다 (외부 앱은 이름만). 기존 로그 3개도 같은 규칙으로 정리. 가짜 앱으로 stdout·stderr 모두 가려지는 것을 확인. |
+| P2-2 | 리뷰 진단 로그의 권한이 환경에 따라 0644, hook 오류가 `/tmp` 고정 경로에 기록됨 | **수정.** 두 스크립트 모두 `umask 077`, 폴더 700. hook 오류는 `reviews/hook-last-error.txt`에 기록. 기존 보고서·로그 권한도 600으로 변경. |
+| P2-3 | Shelf를 끈 상태에서 upstream이 Shelf 화면을 열면 선택된 탭이 없음 | **수정.** 현재 화면이 Shelf면 Shelf 탭을 보이게 해 선택 상태를 맞춘다. upstream의 화면 선택 동작은 그대로 둔다. |
+| P2-4 | 탭 버튼이 이름과 선택 상태를 접근성 정보로 주지 않음 | **수정.** `TabButton`에 `accessibilityLabel(label)`과 선택 시 `.isSelected` 특성 추가 (모든 탭에 적용). Accessibility Inspector 확인은 아직. |
+| P2-5 | 한도 창이 4개 이상이면 4번째부터 값을 볼 수 없음 | **수정.** "+N more"에 나머지 창의 이름·잔여량·초기화 시각을 툴팁과 VoiceOver 레이블로 제공. |
+
+이번 작업 중 `dev-run.sh` 테스트가 실행 중이던 사용자의 Boring Notch AI 앱을 종료시켰다 (스크립트가 실행 전에 기존 인스턴스를 끄도록 되어 있음). 같은 빌드를 새 로그 방식으로 바로 다시 실행했다.
 
 리뷰어가 언급한 작업 트리의 `Localizable.xcstrings` 변경은 Xcode가 빌드 중 새 UI 문구를 자동 추가한 것으로, 이번 수정과 함께 커밋했다. `project.pbxproj`의 변경은 Xcode가 항목 순서를 정렬한 것뿐이다.
