@@ -97,6 +97,11 @@ $ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration D
 
 리뷰 결과는 P0(치명) / P1(중대) / P2(개선)로 분류하고 파일·라인과 재현 방법을 적어 달라. P0/P1이 남아 있으면 Phase 2로 넘어가지 않는다.
 
+**심각도 기준 (2026-12-06 사용자 결정):**
+- 앱 코드(앱에 컴파일되는 `boringNotch/**`, `BoringNotchXPCHelper/**`, Xcode 프로젝트)와 그 문서: 기존 기준. P0/P1이 하나라도 남으면 다음 단계 금지.
+- 개발용 로컬 도구(`scripts/**`, 테스트 하네스, `.github/**`): 데이터가 이 Mac 밖으로 나갈 수 있거나, 저장소·원격 브랜치를 망가뜨리거나, 리뷰 게이트가 엉뚱한 커밋의 결과를 보고하거나 하지 않은 승인을 주장하게 만드는 경우만 P0/P1. 나머지(로컬 로그 내용, 로컬 파일 권한, 편의 기능 버그)는 최대 P2로 기록하고 계속 고치되 다음 단계를 막지 않는다.
+- 리뷰 지시문: `scripts/codex-review-prompt.md`.
+
 ## 6. Codex 검토 실행 방법 (자동)
 
 2026-12-06부터 사용자 요청으로 자동화했다. Claude가 `feature/*` 같은 main 이외 브랜치를 `git push`하면:
