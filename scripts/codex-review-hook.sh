@@ -8,6 +8,7 @@
 #   refs/remotes/<remote>/<branch>: the entry with old..new from the report, or for a new branch
 #   the entry that created the ref. A later push to the same branch cannot be mistaken for it.
 # - Tags, deletions, rejected / up-to-date refs, `main` and --dry-run are not reviewed.
+# - `git push --no-verify` skips the review (used for pushes that need none: docs, tooling).
 # - If a push happened but its commit cannot be determined, Claude is woken with a notice instead
 #   of silently skipping it.
 # - A commit with a COMPLETE report (scripts/codex-review.sh --check) is not reviewed again.
@@ -35,7 +36,8 @@ cmd = data.get("tool_input", {}).get("command", "")
 segments = [seg.strip() for seg in re.split(r"&&|\|\||;|\||\n", cmd)]
 pushes = [seg for seg in segments if re.match(r"^git\s+push\b", seg)]
 real_pushes = [seg for seg in pushes
-               if "--dry-run" not in seg.split() and not re.search(r"(^|\s)-[A-Za-z]*n[A-Za-z]*(\s|$)", seg)]
+               if "--dry-run" not in seg.split() and not re.search(r"(^|\s)-[A-Za-z]*n[A-Za-z]*(\s|$)", seg)
+               and "--no-verify" not in seg.split()]
 if not real_pushes:
     sys.exit(0)
 

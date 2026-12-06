@@ -26,7 +26,6 @@
 ```bash
 git clone https://github.com/Seminiee/boring.notch-ai.git
 cd boring.notch-ai
-git switch feature/ai-control-center   # main에 합쳐지기 전까지
 scripts/install.sh
 ```
 
