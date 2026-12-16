@@ -26,12 +26,15 @@
 ```bash
 git clone https://github.com/Seminiee/boring.notch-ai.git
 cd boring.notch-ai
+scripts/setup-signing.sh   # 처음 한 번만. macOS 암호를 한 번 묻습니다
 scripts/install.sh
 ```
 
+`scripts/setup-signing.sh`는 이 Mac 전용 자체 서명 인증서를 로그인 키체인에 만듭니다 (Apple ID·개발자 계정 불필요, 외부 전송 없음). 매번 같은 인증서로 서명하므로 다시 빌드·설치해도 macOS가 캘린더·손쉬운 사용 권한을 다시 묻지 않습니다. 건너뛰면 임시(ad hoc) 서명으로 설치되며, 재설치할 때마다 권한을 다시 묻습니다.
+
 `scripts/install.sh`는 다음을 합니다.
 
-1. Release 빌드 (Apple 개발자 계정 없이 이 Mac 전용 임시 서명)
+1. Release 빌드 (위 인증서가 있으면 그것으로, 없으면 임시 서명)
 2. 실행 중인 Boring Notch 종료
 3. 새 빌드의 서명을 먼저 확인한 뒤 `/Applications/Boring Notch AI.app`에 설치 (원본 boring.notch 앱과 그 프로세스는 건드리지 않음)
 4. 실행 확인. 바로 종료되면 이전 버전으로 되돌림
@@ -55,7 +58,7 @@ git pull
 scripts/install.sh
 ```
 
-앱 안의 "업데이트 확인"은 꺼져 있습니다. 원본 앱의 업데이트로 이 빌드가 덮어써지는 것을 막기 위해서입니다. 임시 서명이라 재설치 후 macOS가 손쉬운 사용·캘린더 권한을 다시 물을 수 있습니다.
+앱 안의 "업데이트 확인"은 꺼져 있습니다. 원본 앱의 업데이트로 이 빌드가 덮어써지는 것을 막기 위해서입니다. `scripts/setup-signing.sh`를 실행해 두었다면 재설치해도 권한을 다시 묻지 않습니다.
 
 ### 문제 해결
 
