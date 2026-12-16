@@ -4,8 +4,10 @@
 #   scripts/install.sh            # build, install, launch
 #   scripts/install.sh --no-launch
 #
-# - Signs ad hoc ("Sign to Run Locally"); no Apple developer account needed.
-#   After a reinstall macOS may ask again for Accessibility / Calendar access.
+# - Signs with the local certificate from scripts/setup-signing.sh when it exists, so macOS keeps
+#   Calendar / Accessibility permissions across rebuilds. Without it, signs ad hoc ("Sign to Run
+#   Locally"): works, but every reinstall asks for those permissions again.
+#   No Apple developer account is needed either way.
 # - Hardened Runtime is turned off for this local build: with an ad hoc signature its library
 #   validation rejects the embedded MediaRemoteAdapter.framework and the app quits at launch.
 #   (Hardened Runtime is only needed for notarized distribution.)
@@ -21,11 +23,22 @@ LAUNCH=1
 
 command -v xcodebuild >/dev/null || { echo "xcodebuild not found. Install Xcode first." >&2; exit 1; }
 
+SIGN_NAME="Boring Notch AI Local Signing"
+SIGN_ARGS=()
+if security find-identity -v -p codesigning | grep -q "\"$SIGN_NAME\""; then
+    echo "==> Signing with \"$SIGN_NAME\" (permissions are kept across reinstalls)"
+    # Command-line settings override the project's (including its macOS-only "-" identity).
+    SIGN_ARGS=(CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= "CODE_SIGN_IDENTITY=$SIGN_NAME")
+else
+    echo "==> No local signing certificate; signing ad hoc. Run scripts/setup-signing.sh once so"
+    echo "    macOS stops asking for Calendar / Accessibility access after every reinstall."
+fi
+
 BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/boringnotch-ai-build-XXXXXX")
 echo "==> Building Release (this takes about a minute)…"
 if ! xcodebuild -project "$REPO/boringNotch.xcodeproj" -scheme boringNotch -configuration Release \
         -destination 'platform=macOS' -derivedDataPath "$BUILD_DIR" ENABLE_HARDENED_RUNTIME=NO \
-        build > "$BUILD_DIR/build.log" 2>&1; then
+        ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"} build > "$BUILD_DIR/build.log" 2>&1; then
     grep -E "error:" "$BUILD_DIR/build.log" | head -20 >&2
     echo "Build failed. Full log: $BUILD_DIR/build.log" >&2
     exit 1
@@ -34,6 +47,10 @@ BUILT="$BUILD_DIR/Build/Products/Release/Boring Notch.app"
 [[ -d "$BUILT" ]] || { echo "Built app not found at $BUILT" >&2; exit 1; }
 built_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$BUILT/Contents/Info.plist")
 [[ "$built_id" == "$BUNDLE_ID" ]] || { echo "Unexpected bundle id $built_id" >&2; exit 1; }
+if (( ${#SIGN_ARGS[@]} )) && ! codesign -dr - "$BUILT" 2>&1 | grep -q "certificate leaf"; then
+    echo "The build is not signed with \"$SIGN_NAME\"; permissions would be asked again. Not installing." >&2
+    exit 1
+fi
 
 if [[ -d "$DEST" ]]; then
     existing_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$DEST/Contents/Info.plist" 2>/dev/null || echo "")
