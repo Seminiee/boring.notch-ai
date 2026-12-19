@@ -190,17 +190,18 @@ final class NativeUsageFetcher: @unchecked Sendable {
         }
         if !extras.isEmpty { usage["extraRateWindows"] = extras }
         guard !usage.isEmpty else { return nil }
-        if let plan = root["plan_type"] as? String { usage["loginMethod"] = plan }
+        if let plan = (root["plan_type"] as? String).flatMap(plainLabel) { usage["loginMethod"] = plan }
         return ["provider": "codex", "source": "native-oauth", "usage": usage]
     }
 
     private static func codexWindow(_ value: Any?) -> [String: Any]? {
         guard let raw = value as? [String: Any], let used = number(raw["used_percent"]) else { return nil }
         var window: [String: Any] = ["usedPercent": used]
-        if let seconds = number(raw["limit_window_seconds"]), seconds > 0 { window["windowMinutes"] = Int(seconds / 60) }
-        if let resetAt = number(raw["reset_at"]), resetAt > 0 {
+        // Range-checked before Int(): an out-of-range Double would trap and take the helper down.
+        if let seconds = number(raw["limit_window_seconds"]), seconds > 0, seconds < 1e9 { window["windowMinutes"] = Int(seconds / 60) }
+        if let resetAt = number(raw["reset_at"]), resetAt > 0, resetAt < 1e11 {
             window["resetsAt"] = isoString(Date(timeIntervalSince1970: resetAt))
-        } else if let after = number(raw["reset_after_seconds"]), after >= 0 {
+        } else if let after = number(raw["reset_after_seconds"]), after >= 0, after < 1e9 {
             window["resetsAt"] = isoString(Date().addingTimeInterval(after))
         }
         return window
@@ -210,8 +211,13 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     private func fetchClaude(epoch: Int) -> [String: Any]? {
         let source = "native-oauth"
-        guard let credentialData = readClaudeCredentials(epoch: epoch) else {
-            return isCancelled(epoch) ? nil : Self.errorEntry("claude", source: source, .notSignedIn)
+        let credentialData: Data
+        switch readClaudeCredentials(epoch: epoch) {
+        case .found(let data): credentialData = data
+        case .cancelled: return nil
+        // A slow Keychain is not a sign-out: signing out would wipe the cached values (round 12, P2-11).
+        case .timedOut: return Self.errorEntry("claude", source: source, .timeout)
+        case .missing: return Self.errorEntry("claude", source: source, .notSignedIn)
         }
         let credentials: ClaudeCredentials
         switch Self.claudeCredentials(from: credentialData) {
@@ -241,16 +247,21 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     /// The Keychain item via /usr/bin/security (no prompt: Claude Code writes it with that tool),
     /// else the credentials file Claude Code uses when the Keychain is not available.
-    private func readClaudeCredentials(epoch: Int) -> Data? {
+    private enum CredentialRead { case found(Data), missing, timedOut, cancelled }
+
+    private func readClaudeCredentials(epoch: Int) -> CredentialRead {
         let tool = URL(fileURLWithPath: "/usr/bin/security")
         let result = securityRunner.run(executable: tool,
                                         arguments: ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
                                         epoch: epoch)
         if result.status == .completed, result.exitCode == 0, !result.stdout.isEmpty {
-            return result.stdout
+            return .found(result.stdout)
         }
-        if result.status == .cancelled { return nil }
-        return Self.readSmallFile(URL(fileURLWithPath: homeDirectory).appendingPathComponent(".claude/.credentials.json"))
+        if result.status == .cancelled { return .cancelled }
+        if let file = Self.readSmallFile(URL(fileURLWithPath: homeDirectory).appendingPathComponent(".claude/.credentials.json")) {
+            return .found(file)
+        }
+        return result.status == .timedOut ? .timedOut : .missing
     }
 
     struct ClaudeCredentials: Equatable {
@@ -286,7 +297,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
             usage["extraRateWindows"] = [["title": "Opus Weekly", "window": w]]
         }
         guard !usage.isEmpty else { return nil }
-        if let plan { usage["loginMethod"] = plan }
+        if let plan = plan.flatMap(plainLabel) { usage["loginMethod"] = plan }
         var entry: [String: Any] = ["provider": "claude", "source": "native-oauth", "usage": usage]
         if !labels.isEmpty { entry["rateWindowLabels"] = labels }
         return entry
@@ -347,7 +358,8 @@ final class NativeUsageFetcher: @unchecked Sendable {
         var extras: [[String: Any]] = []
         for groupValue in (payload?["groups"] as? [Any]) ?? [] {
             guard let group = groupValue as? [String: Any] else { continue }
-            let groupName = (group["display_name"] as? String) ?? (group["displayName"] as? String) ?? (group["name"] as? String)
+            let groupName = ((group["display_name"] as? String) ?? (group["displayName"] as? String) ?? (group["name"] as? String))
+                .flatMap(plainLabel)
             let buckets = ((group["buckets"] as? [Any]) ?? []).compactMap { $0 as? [String: Any] }
                 .filter { ($0["disabled"] as? Bool) != true }
             for bucket in buckets {
@@ -441,6 +453,12 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     static func errorEntry(_ provider: String, source: String, _ code: NativeUsageCode) -> [String: Any] {
         ["provider": provider, "source": source, "error": ["kind": "native", "code": code.rawValue]]
+    }
+
+    /// External names (plan, quota group) pass the helper only in a plain shape, so the XPC reply
+    /// itself carries no free text (round 12, P2-9). The app's parser applies its own allowlist on top.
+    static func plainLabel(_ text: String) -> String? {
+        text.range(of: #"^[A-Za-z][A-Za-z ()-]{0,31}$"#, options: .regularExpression) != nil ? text : nil
     }
 
     static func readSmallFile(_ url: URL) -> Data? {

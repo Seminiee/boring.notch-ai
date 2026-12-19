@@ -292,7 +292,9 @@ enum CodexBarUsageParser {
             case .antigravity: return .authRequired("Sign-in expired. Run agy once to renew it")
             }
         case "unauthorized"?: return .authRequired("The service rejected the sign-in. Sign in again")
-        case "api_key_login"?: return .unsupported("Signed in with an API key, which has no plan limits")
+        // authRequired, not unsupported: the account changed, so the old plan limits must go
+        // (the manager clears the cached snapshot only for authRequired). Review round 12, P1-3.
+        case "api_key_login"?: return .authRequired("Signed in with an API key, which has no plan limits. Sign in with ChatGPT (codex login) to see them")
         case "tool_missing"?: return .unsupported("Antigravity CLI (agy) is not installed")
         case "timeout"?: return .timeout
         case "rate_limited"?: return .providerFailure("Too many usage checks right now. Will retry")

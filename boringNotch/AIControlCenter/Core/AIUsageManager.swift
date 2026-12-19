@@ -185,11 +185,15 @@ final class AIUsageManager: ObservableObject {
     }
 
     private func cancelInFlight() {
-        if refreshTask != nil {
-            source.cancelAll()   // stop CLI runs the helper already started
-        }
+        // Order matters (review round 12, P1-2): cancel the tasks FIRST, then bump the source's
+        // cancel epoch. A fetch reads the epoch and then checks for cancellation before sending, so
+        // it either fails that check or carries an epoch the bump below already stops.
+        let hadTask = refreshTask != nil
         refreshTask?.cancel()
         refreshTask = nil
+        if hadTask {
+            source.cancelAll()   // stop helper work already started
+        }
         isRefreshing = false
         for (provider, var state) in states where state.isRefreshing {
             state.isRefreshing = false

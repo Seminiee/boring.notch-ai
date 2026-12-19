@@ -61,6 +61,25 @@ final class NativeUsageTests: XCTestCase {
         XCTAssertEqual(snap.windows.map(\.label), ["Session", "Codex Spark", "Codex Spark Weekly", "1h window"])
     }
 
+    /// Round 12, P1-4: absurd numbers must not trap (that would kill the shared XPC helper).
+    func testOutOfRangeNumbersDoNotCrash() throws {
+        let body = json(#"{"rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":1e30,"reset_at":1e300,"reset_after_seconds":1e300}}}"#)
+        let snap = try snapshot(try parse(NativeUsageFetcher.codexEntry(fromUsage: body)))
+        XCTAssertNil(snap.windows[0].durationSeconds)
+        XCTAssertNil(snap.windows[0].resetAt)
+    }
+
+    /// Round 12, P2-9: free text never enters the XPC reply.
+    func testExternalNamesAreFilteredInTheHelper() throws {
+        let codex = NativeUsageFetcher.codexEntry(fromUsage: json(#"{"plan_type":"me@example.com","rate_limit":{"primary_window":{"used_percent":1}}}"#))
+        XCTAssertNil((codex?["usage"] as? [String: Any])?["loginMethod"])
+        let agy = NativeUsageFetcher.antigravityEntry(fromReport: json(#"{"groups":[{"name":"x@example.com","buckets":[{"id":"a","remaining_fraction":1}]}]}"#))
+        let text = String(data: try JSONSerialization.data(withJSONObject: try XCTUnwrap(agy)), encoding: .utf8)!
+        XCTAssertFalse(text.contains("example.com"))
+        XCTAssertEqual(NativeUsageFetcher.plainLabel("Gemini Models"), "Gemini Models")
+        XCTAssertNil(NativeUsageFetcher.plainLabel("sk-abc123"))
+    }
+
     func testCodexUnknownShapeIsNotASuccess() {
         XCTAssertNil(NativeUsageFetcher.codexEntry(fromUsage: json(#"{"rate_limit":{}}"#)))
         XCTAssertNil(NativeUsageFetcher.codexEntry(fromUsage: json("not json")))
@@ -161,7 +180,8 @@ final class NativeUsageTests: XCTestCase {
         XCTAssertEqual(try error(.notSignedIn, "codex"), .authRequired("Sign in with the Codex CLI (codex login)"))
         XCTAssertEqual(try error(.timeout, "codex"), .timeout)
         XCTAssertEqual(try error(.toolMissing, "antigravity"), .unsupported("Antigravity CLI (agy) is not installed"))
-        XCTAssertEqual(try error(.apiKeyLogin, "codex"), .unsupported("Signed in with an API key, which has no plan limits"))
+        // authRequired so the old plan limits are dropped (round 12, P1-3).
+        if case .authRequired = try error(.apiKeyLogin, "codex") {} else { XCTFail("api key → authRequired") }
         if case .providerFailure = try error(.network, "claude") {} else { XCTFail("network → providerFailure") }
         // An unknown code never surfaces its own text.
         let unknown = try parse(["provider": "codex", "error": ["kind": "native", "code": "user@example.com"]])

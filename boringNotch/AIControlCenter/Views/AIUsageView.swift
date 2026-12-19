@@ -15,7 +15,14 @@ struct AIUsageView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Shown only for the real source: sample data needs no consent.
-    @Default(.aiCodexBarConsent) private var consent
+    @Default(.aiUsageSource) private var usageSource
+    @Default(.aiCodexBarConsent) private var codexBarConsent
+    @Default(.aiBuiltInConsent) private var builtInConsent
+    /// Consent for the selected source (each source asks separately).
+    private var consent: Bool {
+        get { usageSource == .builtIn ? builtInConsent : codexBarConsent }
+        nonmutating set { if usageSource == .builtIn { builtInConsent = newValue } else { codexBarConsent = newValue } }
+    }
 
     @MainActor
     init(manager: AIUsageManager? = nil, openSettings: @escaping @MainActor () -> Void = AIUsageView.defaultOpenSettings) {

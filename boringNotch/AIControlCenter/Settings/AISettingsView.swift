@@ -82,9 +82,11 @@ struct AISettingsView: View {
                     TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
                         .onSubmit { checkCodexBar(candidate: pathDraft) }
                 }
-                Defaults.Toggle(key: .aiCodexBarConsent) {
-                    Text("Allow reading my sign-ins to fetch usage")
+                Defaults.Toggle(key: usageSource.consentKey) {
+                    Text(usageSource == .builtIn ? "Allow this app to read my sign-ins to fetch usage"
+                                                 : "Allow CodexBar to read my sign-ins to fetch usage")
                 }
+                .id(usageSource)   // rebind the toggle when the source changes
             } header: {
                 Text("Usage source")
             } footer: {

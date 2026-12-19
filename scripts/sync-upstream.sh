@@ -90,6 +90,8 @@ manual_result() {
         echo "Fix them on this branch and commit, or give up: git switch main && git branch -D $branch" >&2
         exit 1
     fi
+    # --finish accepts exactly this commit (review round 12, P1-7).
+    git config boringnotch.syncpassed "$(git rev-parse HEAD)"
     echo "All checks passed on $branch. main is unchanged and nothing was pushed."
     echo "Next: scripts/install.sh   → use the app for a while"
     echo "Then: scripts/sync-upstream.sh --finish   (or give up: git switch main && git branch -D $branch)"
@@ -110,6 +112,11 @@ auto_mode() {
             >/dev/null 2>&1 || true
     }
 
+    # It discards local state (reset --hard), so only in the job's own clone (review round 12, P1-5).
+    if [[ "$(git config --get boringnotch.syncclone || true)" != "true" ]]; then
+        echo "Refusing --auto: $REPO is not the sync job's clone (set up by scripts/upstream-sync-agent.sh install)."
+        return 1
+    fi
     SYNC_LOCK="$REPO/.git/upstream-sync.lock"   # global: the EXIT trap runs after this function
     if ! mkdir "$SYNC_LOCK" 2>/dev/null; then
         echo "Another sync is running (or $SYNC_LOCK was left behind). Skipping."
@@ -188,6 +195,8 @@ case "${1:-}" in
     branch=$(git symbolic-ref --short HEAD)
     [[ "$branch" == sync/upstream-* ]] || die "Run --finish on the sync/upstream-* branch (now on $branch)."
     git merge-base --is-ancestor main HEAD || die "main has moved since this sync branch was made; sync again."
+    [[ "$(git config --get boringnotch.syncpassed || true)" == "$(git rev-parse HEAD)" ]] \
+        || die "This commit has not passed the checks. Run: scripts/sync-upstream.sh --check"
 
     git switch -q main
     git merge -q --ff-only "$branch"
@@ -203,6 +212,7 @@ case "${1:-}" in
         fi
     fi
     git branch -d "$branch" >/dev/null
+    git config --unset boringnotch.syncpassed || true
     echo "==> Deleted local branch $branch. You are on main."
     exit 0
     ;;

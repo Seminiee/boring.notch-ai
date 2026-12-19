@@ -59,6 +59,9 @@ struct HelperQuotaProvider: QuotaProvider {
         let timeout = replyTimeout
         let backend = backend
         let epoch = CancelEpoch.shared.current
+        // Read the epoch, THEN check: a cancel that ran before this point is seen here; one that runs
+        // after it bumps the epoch past `epoch`, so the helper drops the request (AIUsageManager.cancelInFlight).
+        try Task.checkCancellation()
         let gate = ResumeOnce<(Data, Int32, Int)?>()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

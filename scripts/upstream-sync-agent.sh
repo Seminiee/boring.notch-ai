@@ -10,6 +10,10 @@
 # never in this checkout: background jobs may not read ~/Documents, and your work stays untouched.
 # Each run updates that clone to origin/main and runs a temporary copy of its sync script.
 # Log: ~/Library/Logs/BoringNotchAI/upstream-sync.log
+#
+# Note: like any build, the job runs the merged upstream code's build and tests with your user's
+# rights (in that clone). That is inherent to checking that an update builds; it pushes nothing
+# unless every check passes.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,6 +39,8 @@ install_agent() {
     git -C "$CLONE" remote remove upstream >/dev/null 2>&1 || true
     git -C "$CLONE" remote add upstream "$upstream_url"
     git -C "$CLONE" remote set-url --push upstream DISABLED
+    # Marks the clone as the job's own: only here may sync-upstream.sh --auto reset local state.
+    git -C "$CLONE" config boringnotch.syncclone true
     # Merge commits need an author; use the same identity as this checkout.
     git -C "$CLONE" config user.name "$(git -C "$REPO" config user.name)"
     git -C "$CLONE" config user.email "$(git -C "$REPO" config user.email)"

@@ -49,6 +49,19 @@ extension Defaults.Keys {
     /// Optional CodexBarCLI path; empty = standard install locations. The helper verifies the signature.
     static let aiCodexBarPath = Key<String>("aiCodexBarPath", default: "")
     static let aiUsageSource = Key<AIUsageSource>("aiUsageSource", default: .builtIn)
+    /// Consent for the built-in source, where this app's helper itself reads the sign-ins. Separate
+    /// from `aiCodexBarConsent`, which was given for CodexBar (review round 12, P1-1).
+    static let aiBuiltInConsent = Key<Bool>("aiBuiltInConsent", default: false)
+}
+
+extension AIUsageSource {
+    /// The consent that applies to this source.
+    var consentKey: Defaults.Key<Bool> {
+        switch self {
+        case .builtIn: return .aiBuiltInConsent
+        case .codexBar: return .aiCodexBarConsent
+        }
+    }
 }
 
 extension AIProvider {
@@ -75,8 +88,11 @@ final class AIControlCenterController {
             source: Self.makeSource(),
             enabledProviders: Self.enabledProvidersFromDefaults()
         )
-        manager.fetchingAllowed = Defaults[.aiCodexBarConsent]
+        manager.fetchingAllowed = Self.consentGiven
     }
+
+    /// Consent for the currently selected source.
+    static var consentGiven: Bool { Defaults[Defaults[.aiUsageSource].consentKey] }
 
     /// Called once at app launch. Safe to call repeatedly.
     func start() {
@@ -107,7 +123,7 @@ final class AIControlCenterController {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(.aiCodexBarConsent, options: [])
+        Defaults.publisher(keys: .aiCodexBarConsent, .aiBuiltInConsent, .aiUsageSource, options: [])
             .sink { [weak self] _ in Task { @MainActor in self?.applyEnabledState() } }
             .store(in: &cancellables)
 
@@ -149,8 +165,8 @@ final class AIControlCenterController {
     }
 
     private func applyEnabledState() {
-        manager.fetchingAllowed = Defaults[.aiCodexBarConsent]
-        if Defaults[.aiControlCenterEnabled] && Defaults[.aiCodexBarConsent] {
+        manager.fetchingAllowed = Self.consentGiven
+        if Defaults[.aiControlCenterEnabled] && Self.consentGiven {
             manager.startAutoRefresh(interval: Defaults[.aiRefreshInterval].duration)
         } else {
             manager.shutdown()
