@@ -60,6 +60,21 @@ scripts/install.sh
 
 앱 안의 "업데이트 확인"은 꺼져 있습니다. 원본 앱의 업데이트로 이 빌드가 덮어써지는 것을 막기 위해서입니다. `scripts/setup-signing.sh`를 실행해 두었다면 재설치해도 권한을 다시 묻지 않습니다.
 
+### 원본 boring.notch 업데이트 반영
+
+원본 저장소(TheBoredTeam/boring.notch)의 새 커밋은 별도 브랜치에서 merge로 합쳐 확인한 뒤 `main`에 반영합니다. 한 달에 한 번 정도 실행하면 됩니다.
+
+```bash
+scripts/sync-upstream.sh            # 새 커밋이 없으면 그냥 끝남
+```
+
+1. 새 커밋이 있으면 `sync/upstream-<날짜>` 브랜치를 만들고 `upstream/main`을 merge합니다.
+2. 이 포크의 설정(번들 ID, 앱 내 업데이트 끔, AI 탭)이 살아 있는지 확인하고, AI 테스트와 Release 빌드를 돌립니다. `main`은 바뀌지 않고 push도 하지 않습니다.
+3. 통과하면 `scripts/install.sh`로 설치해 써 봅니다.
+4. 괜찮으면 `scripts/sync-upstream.sh --finish` → `main`(과 `feature/ai-control-center`)을 그 merge로 옮기고 push합니다.
+
+충돌이 나면 그 브랜치에서 merge가 진행 중인 상태로 멈추고 충돌 파일을 보여 줍니다. 해결해서 커밋한 뒤 `scripts/sync-upstream.sh --check`로 확인을 다시 돌리거나, 안내되는 명령으로 포기하면 됩니다.
+
 ### 문제 해결
 
 | 증상 | 확인할 것 |
