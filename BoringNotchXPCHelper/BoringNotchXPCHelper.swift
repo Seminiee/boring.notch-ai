@@ -15,6 +15,19 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     // MARK: - AI Control Center (fork)
 
     private let codexBarRunner = CodexBarProcessRunner()
+    private let nativeFetcher = NativeUsageFetcher()
+
+    /// Built-in source (no CodexBar): CodexBar-shaped JSON with numbers and fixed codes only.
+    @objc func fetchNativeUsage(_ providerID: String, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void) {
+        let fetcher = nativeFetcher
+        DispatchQueue.global(qos: .utility).async {
+            let started = Date()
+            let result = fetcher.fetch(providerID: providerID, epoch: epoch)
+            let loggedID = CodexBarProcessRunner.allowedProviders.contains(providerID) ? providerID : "invalid"
+            Self.recordRun(providerID: loggedID, source: "builtin", result: result, seconds: Date().timeIntervalSince(started))
+            reply(result.stdout, result.exitCode, result.status.rawValue)
+        }
+    }
 
     @objc func runCodexBarUsage(_ providerID: String, executablePath: String?, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void) {
         let runner = codexBarRunner
@@ -23,7 +36,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             let result = runner.runUsage(providerID: providerID, customPath: executablePath, epoch: epoch)
             // Only the three known ids are logged as-is; anything else (rejected anyway) as "invalid".
             let loggedID = CodexBarProcessRunner.allowedProviders.contains(providerID) ? providerID : "invalid"
-            Self.recordRun(providerID: loggedID, result: result, seconds: Date().timeIntervalSince(started))
+            Self.recordRun(providerID: loggedID, source: "codexbar", result: result, seconds: Date().timeIntervalSince(started))
             reply(result.stdout, result.exitCode, result.status.rawValue)
         }
     }
@@ -37,8 +50,15 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     private static func errorHints(_ stdout: Data) -> String {
         guard let array = try? JSONSerialization.jsonObject(with: stdout) as? [[String: Any]],
               let error = array.first?["error"] as? [String: Any] else { return "none" }
-        let text = ((error["message"] as? String) ?? "").lowercased()
         let rawKind = (error["kind"] as? String) ?? ""
+        // Built-in source: its error codes are fixed values, safe to log as-is (allowlisted here too).
+        if rawKind == "native" {
+            let code = (error["code"] as? String) ?? ""
+            let known = ["not_signed_in", "sign_in_expired", "unauthorized", "rate_limited", "network", "timeout",
+                         "server", "bad_response", "api_key_login", "tool_missing", "tool_failed"]
+            return "native:" + (known.contains(code) ? code : "other")
+        }
+        let text = ((error["message"] as? String) ?? "").lowercased()
         let kind = ["provider", "args"].contains(rawKind) ? rawKind : "other"   // fixed values only
         let buckets: [(String, [String])] = [
             ("auth", ["login", "logged in", "sign in", "auth", "unauthorized", "expired"]),
@@ -51,13 +71,13 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         let hits = buckets.filter { _, words in words.contains(where: text.contains) }.map(\.0)
         return "kind:\(kind)," + (hits.isEmpty ? "other" : hits.joined(separator: "+"))
     }
-    private static func recordRun(providerID: String, result: CodexBarRunResult, seconds: TimeInterval) {
+    private static func recordRun(providerID: String, source: String, result: CodexBarRunResult, seconds: TimeInterval) {
         runLogQueue.async {
             let dir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/BoringNotchAI")
             let file = dir.appendingPathComponent("helper-runs.log")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let stamp = ISO8601DateFormatter().string(from: Date())
-            let line = "\(stamp) provider=\(providerID) status=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", seconds)) stdoutBytes=\(result.stdout.count) errorHints=\(errorHints(result.stdout))\n"
+            let line = "\(stamp) provider=\(providerID) source=\(source) status=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", seconds)) stdoutBytes=\(result.stdout.count) errorHints=\(errorHints(result.stdout))\n"
             var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
             lines.append(line.trimmingCharacters(in: .newlines))
             let kept = lines.suffix(200).joined(separator: "\n") + "\n"
@@ -66,13 +86,16 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    /// Stops usage requests of both sources (CodexBar runs and built-in fetches) older than `epoch`.
     @objc func cancelCodexBarRuns(before epoch: Int) {
         codexBarRunner.cancel(before: epoch)
+        nativeFetcher.cancel(before: epoch)
     }
 
     /// Not part of the XPC protocol: used when the app's connection is invalidated.
     func cancelAllCodexBarRuns() {
         codexBarRunner.cancelAll()
+        nativeFetcher.cancelAll()
     }
 
     @objc func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void) {

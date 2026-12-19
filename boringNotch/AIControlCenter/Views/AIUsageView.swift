@@ -53,14 +53,14 @@ struct AIUsageView: View {
         }
     }
 
-    /// REQUIREMENTS §6: ask before CodexBar reads the user's sign-ins for the first time.
+    /// REQUIREMENTS §6: ask before the user's sign-ins are read for the first time.
     private var consentCard: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Show your AI usage limits?")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AITheme.primaryText)
-                Text("CodexBar reads your Codex, Claude and Antigravity sign-ins on this Mac (browser session, Keychain, CLI files) to fetch usage. boring.notch stores no tokens or cookies.")
+                Text("Reads your Codex, Claude and Antigravity sign-ins on this Mac (CLI login files, Claude Code's Keychain item, the agy CLI) only to ask each service for usage. Tokens are never stored.")
                     .font(.system(size: 10))
                     .foregroundStyle(AITheme.secondaryText)
                     .lineLimit(3)
@@ -69,7 +69,7 @@ struct AIUsageView: View {
             Spacer(minLength: 8)
             Button("Allow") { consent = true }   // no Return shortcut: consent must be a deliberate click
                 .controlSize(.small)
-                .accessibilityHint("Lets CodexBar read your sign-ins to show usage")
+                .accessibilityHint("Allows reading your sign-ins to show usage")
             Button("Not now", action: openSettings)
                 .controlSize(.small)
                 .buttonStyle(.plain)
@@ -119,7 +119,7 @@ struct AIUsageView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AITheme.primaryText)
             .disabled(manager.isRefreshing || !manager.fetchingAllowed)
-            .help(manager.fetchingAllowed ? "Refresh" : "Allow CodexBar access first")
+            .help(manager.fetchingAllowed ? "Refresh" : "Allow access first")
             .accessibilityLabel(manager.isRefreshing ? "Refreshing" : "Refresh AI usage")
 
             Button(action: openSettings) {

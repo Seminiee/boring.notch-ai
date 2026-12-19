@@ -175,7 +175,7 @@ final class CodexBarProcessRunner: @unchecked Sendable {
 
     // MARK: - Process execution (rules 2–5)
 
-    func minimalEnvironment() -> [String: String] {
+    func minimalEnvironment(adding extra: [String: String] = [:]) -> [String: String] {
         let inherited = ProcessInfo.processInfo.environment
         var env: [String: String] = [
             "HOME": homeDirectory,
@@ -185,13 +185,17 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         for key in ["USER", "LOGNAME", "TMPDIR"] {
             if let value = inherited[key] { env[key] = value }
         }
+        env.merge(extra) { _, new in new }
         return env
     }
 
     /// Spawns the CLI with posix_spawn so that:
     /// - it runs in its OWN PROCESS GROUP, so a timeout also stops the tools CodexBar started;
     /// - only stdin(/dev/null)/stdout/stderr are inherited (POSIX_SPAWN_CLOEXEC_DEFAULT).
-    func run(executable: URL, arguments: [String], timeoutOverride: TimeInterval? = nil, epoch: Int = Int.max - 1) -> CodexBarRunResult {
+    /// - `environment`: added to the minimal environment (fixed values chosen by the caller).
+    /// - `workingDirectory`: the child's current directory (default: inherited).
+    func run(executable: URL, arguments: [String], timeoutOverride: TimeInterval? = nil, epoch: Int = Int.max - 1,
+             environment: [String: String] = [:], workingDirectory: String? = nil) -> CodexBarRunResult {
         // Last check before anything is started (the signature check above can take a moment).
         if isCancelled(epoch: epoch) { return CodexBarRunResult(status: .cancelled, exitCode: -1, stdout: Data()) }
         var outFDs: [Int32] = [-1, -1]
@@ -208,6 +212,9 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
         posix_spawn_file_actions_adddup2(&fileActions, outFDs[1], 1)
         posix_spawn_file_actions_adddup2(&fileActions, errFDs[1], 2)
+        if let workingDirectory {
+            posix_spawn_file_actions_addchdir_np(&fileActions, workingDirectory)
+        }
 
         var attributes: posix_spawnattr_t? = nil
         posix_spawnattr_init(&attributes)
@@ -218,7 +225,7 @@ final class CodexBarProcessRunner: @unchecked Sendable {
         posix_spawnattr_setpgroup(&attributes, 0)
 
         let argv = [executable.path] + arguments
-        let envp = minimalEnvironment().map { "\($0.key)=\($0.value)" }
+        let envp = minimalEnvironment(adding: environment).map { "\($0.key)=\($0.value)" }
         var pid: pid_t = 0
         let spawnResult = withCStringArray(argv) { cArgv in
             withCStringArray(envp) { cEnvp in

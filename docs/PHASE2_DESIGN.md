@@ -17,7 +17,7 @@
 ## 2. 구조
 
 ```
-AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
+AIUsageView ─ AIUsageManager ─ HelperQuotaProvider (앱, 샌드박스; 2026-12-19부터 Built-in/CodexBar 선택)
                                    │  XPC: runCodexBarUsage(providerID, executablePath)
                                    ▼
                            BoringNotchXPCHelper (샌드박스 없음)
@@ -76,7 +76,7 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
 | `BoringNotchXPCHelper/BoringNotchXPCHelper.swift` | 메서드 구현 (runner 호출) |
 | `boringNotch/XPCHelperClient/XPCHelperClient.swift` | async 래퍼 2개 |
 | `boringNotch/AIControlCenter/Core/CodexBarResultInterpreter.swift` (신규) | 규칙 7–9 |
-| `boringNotch/AIControlCenter/CodexBarQuotaProvider.swift` (신규) | `QuotaProvider` 구현 (XPC 호출 + 해석) |
+| `boringNotch/AIControlCenter/HelperQuotaProvider.swift` (구 CodexBarQuotaProvider) | `QuotaProvider` 구현 (XPC 호출 + 해석) |
 | `boringNotch/AIControlCenter/Core/AIUsageManager.swift` | 규칙 10 (수동/자동 구분, 60분 건너뛰기) |
 | `boringNotch/AIControlCenter/AIControlCenterSettings.swift` | 데이터 소스 기본값, 경로 설정, 잠자기/깨어남 처리(규칙 11) |
 | `boringNotch/AIControlCenter/Settings/AISettingsView.swift`, `Views/AIProviderCard.swift` | 설정 UI, 실패 문구 |
@@ -120,3 +120,17 @@ AIUsageView ─ AIUsageManager ─ CodexBarQuotaProvider (앱, 샌드박스)
 | 설정에 Sample data가 보임 | 데이터 소스 선택지에 샘플이 남아 있었음 | 선택지 제거, 항상 CodexBar |
 
 진단 과정에서 실행 방식을 `Process`에서 `posix_spawn`으로 바꿨다. CodexBar를 자기 프로세스 그룹에서 실행하므로, 시간 초과 때 CodexBar가 띄운 하위 프로세스까지 함께 종료된다(§9의 남긴 한계 해소). 함께 시도한 responsibility disclaim(비공개 API)은 원인이 아니어서 제거했다.
+
+## 부록: Built-in 사용량 조회 (2026-12-19)
+
+CodexBar 없이 helper가 직접 조회하는 기본 방식. CodexBar는 설정에서 고를 수 있는 예비 수단으로 남김.
+
+- `BoringNotchXPCHelper/NativeUsageFetcher.swift`: 서비스별 로그인 정보를 **읽기만** 하고 사용량을 조회한 뒤, CodexBar와 같은 JSON 형식(숫자, 고정 라벨, 고정 오류 코드만)으로 앱에 넘긴다. 앱은 기존 `CodexBarUsageParser`와 허용 목록을 그대로 쓴다.
+  - Codex: `~/.codex/auth.json` → `GET https://chatgpt.com/backend-api/wham/usage`
+  - Claude: `/usr/bin/security find-generic-password -s "Claude Code-credentials" -w` (Apple 서명 확인) 또는 `~/.claude/.credentials.json` → `GET https://api.anthropic.com/api/oauth/usage`
+  - Antigravity: `agy usage --json` (Google 팀 `EQHXZ8M8AV` 서명 확인, 빈 임시 작업 폴더, 자동 업데이트 끔)
+- 토큰은 갱신·저장·기록·전달하지 않는다 (갱신하면 각 CLI의 refresh token이 바뀌어 로그인이 풀린다). 만료 시 `sign_in_expired` → "그 도구를 한 번 실행" 안내.
+- 요청은 고정 호스트로만, 리다이렉트를 따르지 않고(Authorization 유출 방지), 쿠키·캐시 없음, 응답 1 MiB 제한.
+- 취소는 CodexBar 실행과 같은 epoch 방식 (`cancelCodexBarRuns(before:)`가 둘 다 멈춤).
+- 오류 코드 → 앱 문구: `CodexBarUsageParser.nativeError(code:provider:)`. 알 수 없는 코드는 일반 문구.
+- 참고 구현: CodexBar (MIT, Peter Steinberger) `Sources/CodexBarCore/Providers/{Codex,Claude,Antigravity}`.

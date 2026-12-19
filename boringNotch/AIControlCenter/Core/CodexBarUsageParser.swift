@@ -69,6 +69,10 @@ enum CodexBarUsageParser {
         }
 
         if let error = entry["error"], !(error is NSNull) {
+            // The built-in source (helper's NativeUsageFetcher) sends fixed codes, not text.
+            if let object = error as? [String: Any], (object["kind"] as? String) == "native" {
+                return .failure(provider, nativeError(code: object["code"] as? String, provider: provider))
+            }
             return .failure(provider, classifyError(error))
         }
 
@@ -132,6 +136,8 @@ enum CodexBarUsageParser {
     static let knownSources: Set<String> = [
         "oauth", "web", "cli", "api", "local", "auto", "openai-web", "codex-cli", "claude",
         "claude-swap", "tcr", "codexbar-app",
+        // Built-in source (no CodexBar)
+        "native-oauth", "native-cli",
     ]
 
     /// Allowlist only: an unknown source value is dropped (shown as no source), never stored.
@@ -156,7 +162,7 @@ enum CodexBarUsageParser {
         "extra", "credits", "requests", "tokens", "five", "hour", "hours", "day", "days", "week",
         // providers / models
         "codex", "gpt", "mini", "nano", "claude", "sonnet", "opus", "haiku", "gemini", "models",
-        "model", "flash", "lite", "antigravity", "agent", "review", "code",
+        "model", "flash", "lite", "antigravity", "agent", "review", "code", "spark",
         // plans / tiers
         "free", "plus", "pro", "max", "ultra", "team", "business", "enterprise", "edu",
         "standard", "premium", "beta", "preview", "x",
@@ -267,6 +273,35 @@ enum CodexBarUsageParser {
             return .unsupported(nil)
         }
         return .providerFailure("CodexBar reported an error for this provider")
+    }
+
+    /// Built-in source error codes (BoringNotchXPCHelper/NativeUsageFetcher.swift `NativeUsageCode`)
+    /// → app-authored text. Unknown codes get a generic message.
+    static func nativeError(code: String?, provider: AIProvider) -> QuotaFetchError {
+        switch code {
+        case "not_signed_in"?:
+            switch provider {
+            case .codex: return .authRequired("Sign in with the Codex CLI (codex login)")
+            case .claude: return .authRequired("Sign in to Claude Code on this Mac")
+            case .antigravity: return .authRequired("Run agy in Terminal and sign in")
+            }
+        case "sign_in_expired"?:
+            switch provider {
+            case .codex: return .authRequired("Sign-in expired. Run codex once to renew it")
+            case .claude: return .authRequired("Sign-in expired. Open Claude Code once to renew it")
+            case .antigravity: return .authRequired("Sign-in expired. Run agy once to renew it")
+            }
+        case "unauthorized"?: return .authRequired("The service rejected the sign-in. Sign in again")
+        case "api_key_login"?: return .unsupported("Signed in with an API key, which has no plan limits")
+        case "tool_missing"?: return .unsupported("Antigravity CLI (agy) is not installed")
+        case "timeout"?: return .timeout
+        case "rate_limited"?: return .providerFailure("Too many usage checks right now. Will retry")
+        case "network"?: return .providerFailure("Could not reach the service")
+        case "server"?: return .providerFailure("The service is unavailable right now")
+        case "bad_response"?: return .invalidResponse("Unrecognized usage response")
+        case "tool_failed"?: return .providerFailure("agy did not report usage")
+        default: return .providerFailure("Built-in usage check failed")
+        }
     }
 
     // MARK: - Primitive helpers

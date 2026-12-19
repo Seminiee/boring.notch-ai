@@ -89,8 +89,15 @@ struct AIProviderCard: View {
     /// Why the shown values are old: the reason is visible on the badge, not only in a tooltip.
     private var sourceText: String {
         guard let snapshot = state.snapshot else { return "" }
-        let source = snapshot.isFixture ? "sample data" : (snapshot.source ?? "unknown source")
-        return "Source: CodexBar (\(source)) · fetched \(Self.stamp(snapshot.fetchedAt))"
+        let origin: String
+        if snapshot.isFixture {
+            origin = "sample data"
+        } else if let source = snapshot.source, source.hasPrefix("native-") {
+            origin = "Built-in (\(source.dropFirst("native-".count)))"
+        } else {
+            origin = "CodexBar (\(snapshot.source ?? "unknown source"))"
+        }
+        return "Source: \(origin) · fetched \(Self.stamp(snapshot.fetchedAt))"
     }
 
     private var staleText: String {
@@ -132,7 +139,7 @@ struct AIProviderCard: View {
         case .authRequired:
             message(icon: "person.crop.circle.badge.exclamationmark",
                     title: "Sign-in required",
-                    detail: "Sign in to \(provider.displayName) on this Mac; CodexBar reuses that login.")
+                    detail: authDetail)
         case .unavailable:
             message(icon: "shippingbox",
                     title: "CodexBar not found",
@@ -140,7 +147,7 @@ struct AIProviderCard: View {
         case .unsupported:
             message(icon: "minus.circle",
                     title: "N/A",
-                    detail: "This source does not report limits for \(provider.displayName).")
+                    detail: unsupportedDetail)
         case .error:
             message(icon: "exclamationmark.triangle",
                     title: state.lastError == .timeout ? "Timed out" : "Couldn't read usage",
@@ -188,6 +195,17 @@ struct AIProviderCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The source's specific (app-authored) hint when there is one.
+    private var authDetail: String {
+        if case .authRequired(let message?)? = state.lastError { return message }
+        return "Sign in to \(provider.displayName) on this Mac."
+    }
+
+    private var unsupportedDetail: String {
+        if case .unsupported(let message?)? = state.lastError { return message }
+        return "This source does not report limits for \(provider.displayName)."
     }
 
     private func errorDescription(_ error: QuotaFetchError?) -> String? {

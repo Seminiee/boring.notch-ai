@@ -26,7 +26,10 @@ import Foundation
     func runCodexBarUsage(_ providerID: String, executablePath: String?, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void)
     // reply(version string such as "CodexBar 0.85.0", or nil if not found / not verified)
     func codexBarVersion(_ executablePath: String?, with reply: @escaping (String?) -> Void)
-    // Stop CodexBar runs requested with an epoch smaller than `epoch` (running or not yet started).
+    // Built-in usage source (no CodexBar): same reply shape as runCodexBarUsage; stdout is
+    // CodexBar-shaped JSON produced by the helper (NativeUsageFetcher).
+    func fetchNativeUsage(_ providerID: String, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void)
+    // Stop usage requests (CodexBar runs and built-in fetches) with an epoch smaller than `epoch`.
     func cancelCodexBarRuns(before epoch: Int)
 }
 

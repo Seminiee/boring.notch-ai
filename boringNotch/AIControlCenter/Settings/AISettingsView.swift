@@ -10,6 +10,7 @@ struct AISettingsView: View {
     @Default(.aiControlCenterEnabled) private var enabled
     @Default(.aiRefreshInterval) private var refreshInterval
     @Default(.aiCodexBarPath) private var codexBarPath
+    @Default(.aiUsageSource) private var usageSource
 
     @State private var codexBarStatus: String = "Checking…"
     @State private var pathDraft: String = ""
@@ -51,7 +52,7 @@ struct AISettingsView: View {
                 HStack {
                     Button("Refresh now") { manager.refresh() }
                         .disabled(manager.isRefreshing || !manager.fetchingAllowed)
-                        .help(manager.fetchingAllowed ? "" : "Allow CodexBar access first (Usage source below)")
+                        .help(manager.fetchingAllowed ? "" : "Allow access first (Usage source below)")
                     Spacer()
                     if let date = manager.lastSuccessfulRefreshAt {
                         Text("Last synced \(date.formatted(date: .abbreviated, time: .shortened))")
@@ -66,25 +67,40 @@ struct AISettingsView: View {
             .disabled(!enabled)
 
             Section {
-                HStack {
-                    Text("CodexBar")
-                    Spacer()
-                    Text(codexBarStatus).foregroundStyle(.secondary)
-                    Button("Check") { checkCodexBar(candidate: pathDraft) }
+                Picker("Read usage with", selection: $usageSource) {
+                    ForEach(AIUsageSource.allCases) { source in
+                        Text(source.displayName).tag(source)
+                    }
                 }
-                TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
-                    .onSubmit { checkCodexBar(candidate: pathDraft) }
+                if usageSource == .codexBar {
+                    HStack {
+                        Text("CodexBar")
+                        Spacer()
+                        Text(codexBarStatus).foregroundStyle(.secondary)
+                        Button("Check") { checkCodexBar(candidate: pathDraft) }
+                    }
+                    TextField("CodexBarCLI path (optional)", text: $pathDraft, prompt: Text("/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"))
+                        .onSubmit { checkCodexBar(candidate: pathDraft) }
+                }
                 Defaults.Toggle(key: .aiCodexBarConsent) {
-                    Text("Allow CodexBar to read my sign-ins to fetch usage")
+                    Text("Allow reading my sign-ins to fetch usage")
                 }
             } header: {
                 Text("Usage source")
             } footer: {
-                Text("Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run.")
+                switch usageSource {
+                case .builtIn:
+                    Text("This app's helper reads each service's own sign-in on this Mac (Codex CLI login file, Claude Code's Keychain item, the agy CLI) and asks that service for your limits. Tokens are only read, never stored, renewed or sent anywhere else. If a sign-in has expired, run that tool once to renew it.")
+                case .codexBar:
+                    Text("Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run.")
+                }
             }
             .onAppear {
                 pathDraft = Self.abbreviatingHome(codexBarPath)
-                checkCodexBar(candidate: codexBarPath)
+                if usageSource == .codexBar { checkCodexBar(candidate: codexBarPath) }
+            }
+            .onChange(of: usageSource) { _, source in
+                if source == .codexBar { checkCodexBar(candidate: codexBarPath) }
             }
             .disabled(!enabled)
         }

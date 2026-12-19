@@ -22,17 +22,33 @@ enum AIRefreshInterval: Int, CaseIterable, Defaults.Serializable, Identifiable {
     var displayName: String { "\(rawValue) min" }
 }
 
+/// Where usage comes from. Built-in is the default; CodexBar stays available as a fallback.
+enum AIUsageSource: String, CaseIterable, Defaults.Serializable, Identifiable {
+    case builtIn
+    case codexBar
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .builtIn: return "Built-in"
+        case .codexBar: return "CodexBar"
+        }
+    }
+}
+
 extension Defaults.Keys {
     static let aiControlCenterEnabled = Key<Bool>("aiControlCenterEnabled", default: true)
     static let aiProviderCodexEnabled = Key<Bool>("aiProviderCodexEnabled", default: true)
     static let aiProviderClaudeEnabled = Key<Bool>("aiProviderClaudeEnabled", default: true)
     static let aiProviderAntigravityEnabled = Key<Bool>("aiProviderAntigravityEnabled", default: true)
     static let aiRefreshInterval = Key<AIRefreshInterval>("aiRefreshInterval", default: .fifteen)
-    /// The user agreed that CodexBar may read their sign-ins (browser session, Keychain, CLI files)
-    /// to fetch usage (REQUIREMENTS §6). Until then nothing is fetched.
+    /// The user agreed that their sign-ins on this Mac may be read to fetch usage — by the built-in
+    /// source or by CodexBar (REQUIREMENTS §6). Until then nothing is fetched. (Key name kept so an
+    /// existing consent stays valid.)
     static let aiCodexBarConsent = Key<Bool>("aiCodexBarConsent", default: false)
     /// Optional CodexBarCLI path; empty = standard install locations. The helper verifies the signature.
     static let aiCodexBarPath = Key<String>("aiCodexBarPath", default: "")
+    static let aiUsageSource = Key<AIUsageSource>("aiUsageSource", default: .builtIn)
 }
 
 extension AIProvider {
@@ -81,7 +97,7 @@ final class AIControlCenterController {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(.aiCodexBarPath, options: [])
+        Defaults.publisher(keys: .aiCodexBarPath, .aiUsageSource, options: [])
             .sink { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
@@ -153,7 +169,12 @@ final class AIControlCenterController {
 
     private static func makeSource() -> QuotaProvider {
         // Real usage only. Sample data (FixtureQuotaProvider) is for previews and tests.
-        let path = Defaults[.aiCodexBarPath].trimmingCharacters(in: .whitespacesAndNewlines)
-        return CodexBarQuotaProvider(executablePath: path.isEmpty ? nil : path)
+        switch Defaults[.aiUsageSource] {
+        case .builtIn:
+            return HelperQuotaProvider(backend: .builtIn)
+        case .codexBar:
+            let path = Defaults[.aiCodexBarPath].trimmingCharacters(in: .whitespacesAndNewlines)
+            return HelperQuotaProvider(backend: .codexBar(executablePath: path.isEmpty ? nil : path))
+        }
     }
 }

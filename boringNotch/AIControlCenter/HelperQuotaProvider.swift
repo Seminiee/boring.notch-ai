@@ -1,16 +1,23 @@
 //
-//  CodexBarQuotaProvider.swift
+//  HelperQuotaProvider.swift
 //  boringNotch – AI Control Center
 //
-//  Real usage source: asks the unsandboxed XPC helper to run the CodexBar CLI and interprets
-//  the result in-app. docs/PHASE2_DESIGN.md §2.
+//  Real usage source: asks the unsandboxed XPC helper for one provider's usage and interprets the
+//  result in-app. Two backends with the same reply shape (CodexBar-style JSON):
+//  - builtIn: the helper reads the provider's own sign-in and asks the provider (NativeUsageFetcher);
+//  - codexBar: the helper runs the CodexBar CLI (docs/PHASE2_DESIGN.md §2). Kept as a fallback.
 //
 
 import Foundation
 
-struct CodexBarQuotaProvider: QuotaProvider {
-    /// User-specified CodexBarCLI path, or nil to use the standard install locations.
-    let executablePath: String?
+struct HelperQuotaProvider: QuotaProvider {
+    enum Backend: Equatable, Sendable {
+        case builtIn
+        /// User-specified CodexBarCLI path, or nil to use the standard install locations.
+        case codexBar(executablePath: String?)
+    }
+
+    let backend: Backend
     /// App-side ceiling in case the helper never replies (the helper itself stops at 60 s).
     var replyTimeout: Duration = .seconds(75)
 
@@ -25,10 +32,9 @@ struct CodexBarQuotaProvider: QuotaProvider {
 
     func fetchUsage(for provider: AIProvider) async throws -> UsageSnapshot {
         let providerID = CodexBarResultInterpreter.providerID(for: provider)
-        let path = executablePath
         let reply: (Data, Int32, Int)?
         do {
-            reply = try await requestReply(providerID: providerID, path: path)
+            reply = try await requestReply(providerID: providerID)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -49,8 +55,9 @@ struct CodexBarQuotaProvider: QuotaProvider {
     /// Not a task group: a group waits for every child, so an XPC call that ignores cancellation
     /// would defeat the timeout. Whichever finishes first — reply, timeout, or cancellation of the
     /// calling task — resumes the continuation, once, and the other waiters are cancelled.
-    private func requestReply(providerID: String, path: String?) async throws -> (Data, Int32, Int)? {
+    private func requestReply(providerID: String) async throws -> (Data, Int32, Int)? {
         let timeout = replyTimeout
+        let backend = backend
         let epoch = CancelEpoch.shared.current
         let gate = ResumeOnce<(Data, Int32, Int)?>()
         return try await withTaskCancellationHandler {
@@ -58,7 +65,13 @@ struct CodexBarQuotaProvider: QuotaProvider {
                 gate.install(continuation)
                 let call = Task {
                     do {
-                        let r = try await XPCHelperClient.shared.runCodexBarUsage(providerID: providerID, executablePath: path, epoch: epoch)
+                        let r: (stdout: Data, exitCode: Int32, status: Int)
+                        switch backend {
+                        case .builtIn:
+                            r = try await XPCHelperClient.shared.fetchNativeUsage(providerID: providerID, epoch: epoch)
+                        case .codexBar(let path):
+                            r = try await XPCHelperClient.shared.runCodexBarUsage(providerID: providerID, executablePath: path, epoch: epoch)
+                        }
                         gate.resume(.success((r.stdout, r.exitCode, r.status)))
                     } catch {
                         gate.resume(.failure(error))
@@ -79,7 +92,7 @@ struct CodexBarQuotaProvider: QuotaProvider {
     }
 }
 
-/// App-wide cancel epoch for CodexBar requests (see `CodexBarQuotaProvider.cancelAll`).
+/// App-wide cancel epoch for helper usage requests (see `HelperQuotaProvider.cancelAll`).
 private final class CancelEpoch: @unchecked Sendable {
     static let shared = CancelEpoch()
     private let lock = NSLock()

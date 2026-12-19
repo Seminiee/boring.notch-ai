@@ -258,6 +258,20 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    /// Built-in source: same shape as `runCodexBarUsage`. Throws if XPC fails.
+    nonisolated func fetchNativeUsage(providerID: String, epoch: Int) async throws -> (stdout: Data, exitCode: Int32, status: Int) {
+        try Task.checkCancellation()
+        let service = await MainActor.run {
+            ensureRemoteService()
+        }
+        try Task.checkCancellation()
+        return try await service.withContinuation { service, continuation in
+            service.fetchNativeUsage(providerID, epoch: epoch) { stdout, exitCode, status in
+                continuation.resume(returning: (stdout ?? Data(), exitCode, status))
+            }
+        }
+    }
+
     nonisolated func cancelCodexBarRuns(before epoch: Int) {
         Task {
             let service = await MainActor.run {
