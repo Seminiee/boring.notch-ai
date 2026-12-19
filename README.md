@@ -75,6 +75,20 @@ scripts/sync-upstream.sh            # 새 커밋이 없으면 그냥 끝남
 
 충돌이 나면 그 브랜치에서 merge가 진행 중인 상태로 멈추고 충돌 파일을 보여 줍니다. 해결해서 커밋한 뒤 `scripts/sync-upstream.sh --check`로 확인을 다시 돌리거나, 안내되는 명령으로 포기하면 됩니다.
 
+#### 자동 실행 (매주)
+
+```bash
+scripts/upstream-sync-agent.sh install    # 한 번만. 매주 월요일 10:00 (잠자기 중이었다면 깨어날 때)
+scripts/upstream-sync-agent.sh run        # 지금 한 번 실행
+scripts/upstream-sync-agent.sh status     # 상태와 최근 로그
+scripts/upstream-sync-agent.sh uninstall  # 끄기
+```
+
+- 작업 중인 checkout은 건드리지 않고, `~/Library/Application Support/BoringNotchAI/upstream-sync`의 전용 복사본에서 실행합니다.
+- 새 커밋이 있으면 새 브랜치에서 merge → 설정 확인·AI 테스트·Release 빌드까지 통과할 때만 GitHub `main`(과 `feature/ai-control-center`)에 반영합니다.
+- 충돌이 나면 아무것도 push하지 않고, 확인에 실패하면 `sync/upstream-<날짜>` 브랜치로만 올립니다.
+- 결과는 macOS 알림과 `~/Library/Logs/BoringNotchAI/upstream-sync.log`로 알려 줍니다. 앱 설치는 자동으로 하지 않으니, 반영 알림을 받으면 `git pull && scripts/install.sh`를 실행하세요.
+
 ### 문제 해결
 
 | 증상 | 확인할 것 |
