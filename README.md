@@ -116,6 +116,8 @@ scripts/upstream-sync-agent.sh uninstall  # 끄기
 - 로그를 파일로 남기며 개발 빌드 실행: `scripts/dev-run.sh` (`--show`로 가린 로그 보기)
 - 원본 저장소 변경 가져오기: `git fetch upstream && git merge upstream/main`
 
+> **아래부터는 원본 boring.notch의 README입니다.** 아래의 설치 방법(dmg·Homebrew)을 따르면 이 fork가 아니라 원본 앱이 설치됩니다. 이 fork는 위의 [이 fork 설치하기](#이-fork-설치하기-macos) 섹션대로 설치하세요.
+
 <h1 align="center">
   <br>
   <a href="http://theboring.name"><img src="https://framerusercontent.com/images/RFK4vs0kn8pRMuOO58JeyoemXA.png?scale-down-to=256" alt="Boring Notch" width="150"></a>
