@@ -19,7 +19,7 @@
 |---|---|
 | macOS 14 이상 | 노치가 있는 MacBook 권장 (노치가 없는 화면에서도 동작) |
 | Xcode | App Store에서 설치 후 한 번 실행하거나 터미널에서 `sudo xcodebuild -runFirstLaunch` |
-| 각 서비스 로그인 | 사용량을 보고 싶은 서비스에 이 Mac에서 로그인: **Codex CLI**(`codex login`), **Claude Code**, **Antigravity CLI**(`agy`, v1.5.22 이상). 앱이 그 로그인을 읽기만 하고 토큰을 저장·갱신·전송하지 않습니다 |
+| 각 서비스 로그인 | 사용량을 보고 싶은 서비스에 이 Mac에서 로그인: **Codex CLI**(`codex login`), **Claude Code**, **Antigravity CLI**(`agy`, v1.5.22 이상). 앱은 그 로그인을 읽기만 하고 토큰을 저장·직접 갱신하지 않습니다 (만료된 Claude 로그인은 Claude Code를 실행해 갱신시킴) |
 | (선택) [CodexBar](https://github.com/steipete/CodexBar/releases) | 예비 수단. 설정 → AI → Read usage with → CodexBar를 고를 때만 필요 |
 
 ### 설치
@@ -97,7 +97,8 @@ scripts/upstream-sync-agent.sh uninstall  # 끄기
 
 | 증상 | 확인할 것 |
 |---|---|
-| 카드에 `Sign-in expired…` | 안내된 도구(Claude Code, `codex`, `agy`)를 한 번 실행해 로그인을 갱신한 뒤 ↻ |
+| 카드에 `Sign-in expired…` | 안내된 도구(`codex`, `agy`, Claude Code)를 한 번 실행해 로그인을 갱신한 뒤 ↻ |
+| 카드에 `The Claude login has expired` | 갱신으로는 해결되지 않음. Claude Code에서 `/login`으로 다시 로그인 |
 | Antigravity에 `agy is not installed` | Antigravity CLI 설치 후 `agy`로 로그인 (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`에서 찾음) |
 | 카드에 `CodexBar not found` | (CodexBar 방식일 때) CodexBar가 `/Applications`에 있는지, 설정 → AI → Check. 다른 위치면 경로 입력 (CodexBar 개발자 서명이 있는 파일만 실행됨) |
 | `Sign-in needed` / `Sign-in required` | 그 서비스에 이 Mac에서 로그인했는지. 로그인 후 ↻ (자동 갱신은 로그인 필요 상태인 서비스를 1시간 쉬어 로그인 창이 반복되지 않게 함) |

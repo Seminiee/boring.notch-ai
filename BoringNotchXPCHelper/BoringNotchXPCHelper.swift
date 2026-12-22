@@ -15,7 +15,11 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     // MARK: - AI Control Center (fork)
 
     private let codexBarRunner = CodexBarProcessRunner()
-    private let nativeFetcher = NativeUsageFetcher()
+    private let nativeFetcher: NativeUsageFetcher = {
+        let fetcher = NativeUsageFetcher()
+        fetcher.onRenewal = { BoringNotchXPCHelper.appendLog("claude-renewal \($0)") }
+        return fetcher
+    }()
 
     /// Built-in source (no CodexBar): CodexBar-shaped JSON with numbers and fixed codes only.
     @objc func fetchNativeUsage(_ providerID: String, epoch: Int, with reply: @escaping (Data?, Int32, Int) -> Void) {
@@ -55,7 +59,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         if rawKind == "native" {
             let code = (error["code"] as? String) ?? ""
             let known = ["not_signed_in", "sign_in_expired", "unauthorized", "rate_limited", "network", "timeout",
-                         "server", "bad_response", "api_key_login", "tool_missing", "tool_failed", "renew_failed"]
+                         "server", "bad_response", "api_key_login", "tool_missing", "tool_failed", "renew_failed", "login_expired"]
             return "native:" + (known.contains(code) ? code : "other")
         }
         let text = ((error["message"] as? String) ?? "").lowercased()
@@ -72,14 +76,17 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         return "kind:\(kind)," + (hits.isEmpty ? "other" : hits.joined(separator: "+"))
     }
     private static func recordRun(providerID: String, source: String, result: CodexBarRunResult, seconds: TimeInterval) {
+        appendLog("provider=\(providerID) source=\(source) status=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", seconds)) stdoutBytes=\(result.stdout.count) errorHints=\(errorHints(result.stdout))")
+    }
+
+    /// One metadata-only line, time-stamped.
+    static func appendLog(_ text: String) {
         runLogQueue.async {
             let dir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/BoringNotchAI")
             let file = dir.appendingPathComponent("helper-runs.log")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let stamp = ISO8601DateFormatter().string(from: Date())
-            let line = "\(stamp) provider=\(providerID) source=\(source) status=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", seconds)) stdoutBytes=\(result.stdout.count) errorHints=\(errorHints(result.stdout))\n"
             var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            lines.append(line.trimmingCharacters(in: .newlines))
+            lines.append("\(ISO8601DateFormatter().string(from: Date())) \(text)")
             let kept = lines.suffix(200).joined(separator: "\n") + "\n"
             try? kept.write(to: file, atomically: true, encoding: .utf8)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)

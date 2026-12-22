@@ -39,6 +39,7 @@ enum NativeUsageCode: String, Sendable {
     case toolMissing = "tool_missing"
     case toolFailed = "tool_failed"
     case renewFailed = "renew_failed"
+    case loginExpired = "login_expired"
 }
 
 final class NativeUsageFetcher: @unchecked Sendable {
@@ -57,6 +58,8 @@ final class NativeUsageFetcher: @unchecked Sendable {
     private let renewalRunner: CodexBarProcessRunner
     private let renewalLock = NSLock()
     private var lastFailedRenewal: Date?
+    /// Metadata of a renewal run (outcome, exit code, seconds) for the helper's log. Never tokens.
+    var onRenewal: (@Sendable (String) -> Void)?
     static let renewalCooldown: TimeInterval = 5 * 60
     private let session: URLSession
 
@@ -272,8 +275,8 @@ final class NativeUsageFetcher: @unchecked Sendable {
         }
         guard let (first, data) = parse(read()) else { return nil }
         guard case .failure(let error) = first, error.code == .signInExpired else { return first }
-        // The refresh token itself has expired: only signing in again helps.
-        if let data, refreshTokenExpired(data, now: now()) { return first }
+        // The login itself (refresh token) has expired: renewing cannot help, only signing in again.
+        if let data, refreshTokenExpired(data, now: now()) { return .failure(CodeError(code: .loginExpired)) }
 
         let renewal = renew()
         switch renewal {
@@ -324,6 +327,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
         }
         defer { try? FileManager.default.removeItem(at: workDir) }
 
+        let started = Date()
         let result = renewalRunner.run(executable: executable, arguments: Self.claudeRenewalArguments,
                                        environment: ["DISABLE_AUTOUPDATER": "1"],
                                        workingDirectory: workDir.path)
@@ -331,6 +335,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
         if case .found(let data) = readClaudeCredentials(epoch: Int.max - 1),
            case .success = Self.claudeCredentials(from: data) { renewed = true }
         lastFailedRenewal = renewed ? nil : Date()
+        onRenewal?("run=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) renewed=\(renewed)")
         return result.status == .timedOut ? .timedOut : .ran
     }
 

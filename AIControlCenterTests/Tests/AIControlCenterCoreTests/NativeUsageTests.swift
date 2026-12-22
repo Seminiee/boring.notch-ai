@@ -183,7 +183,7 @@ final class NativeUsageTests: XCTestCase {
         XCTAssertEqual(resolve([expired], renewal: .unavailable, now: now).0, .failure(.init(code: .signInExpired)))
         let dead = NativeUsageFetcher.CredentialRead.found(claudeData(expiresIn: -10, refreshExpiresIn: -1, now: now))
         let (result, renewals) = resolve([dead], renewal: .ran, now: now)
-        XCTAssertEqual(result, .failure(.init(code: .signInExpired)))
+        XCTAssertEqual(result, .failure(.init(code: .loginExpired)))
         XCTAssertEqual(renewals, 0)
         XCTAssertNil(resolve([expired], renewal: .cancelled, now: now).0)
     }
