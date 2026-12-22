@@ -57,7 +57,10 @@ final class NativeUsageFetcher: @unchecked Sendable {
     /// rotating its refresh token and the Keychain write could sign the user out.
     private let renewalRunner: CodexBarProcessRunner
     private let renewalLock = NSLock()
+    private var renewalInFlight: DispatchGroup?
     private var lastFailedRenewal: Date?
+    /// How long a usage request waits for a renewal. The renewal itself is not stopped then.
+    static let renewalWait: TimeInterval = 30
     /// Metadata of a renewal run (outcome, exit code, seconds) for the helper's log. Never tokens.
     var onRenewal: (@Sendable (String) -> Void)?
     static let renewalCooldown: TimeInterval = 5 * 60
@@ -72,7 +75,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
         self.homeDirectory = homeDirectory
         agyRunner = CodexBarProcessRunner(requirement: Self.agyRequirement, timeout: 60, homeDirectory: homeDirectory)
         securityRunner = CodexBarProcessRunner(requirement: Self.securityToolRequirement, timeout: 10, homeDirectory: homeDirectory)
-        renewalRunner = CodexBarProcessRunner(requirement: Self.claudeRequirement, timeout: 30, homeDirectory: homeDirectory)
+        renewalRunner = CodexBarProcessRunner(requirement: Self.claudeRequirement, timeout: 10 * 60, homeDirectory: homeDirectory)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 30
@@ -307,37 +310,73 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     /// Runs Claude Code's own `/usage` command (no model call, no quota) in an empty directory, so
     /// that Claude Code renews and stores its sign-in. One at a time, with a cooldown after failures.
+    /// The run is never cut short by a cancel or by the request's wait: killing Claude Code between
+    /// the server rotating its refresh token and the Keychain write could sign the user out. The
+    /// runner's own 10-minute limit only guards against a hung process.
     private func renewClaudeSignIn(epoch: Int) -> Renewal {
-        renewalLock.lock(); defer { renewalLock.unlock() }
+        // Consent may have been withdrawn: do not start anything for a cancelled request.
         if isCancelled(epoch) { return .cancelled }
-        // Another request may have renewed while this one waited for the lock.
-        if case .found(let data) = readClaudeCredentials(epoch: epoch),
-           case .success = Self.claudeCredentials(from: data) { return .ran }
-        if let failed = lastFailedRenewal, Date().timeIntervalSince(failed) < Self.renewalCooldown { return .coolingDown }
+        renewalLock.lock()
+        let group: DispatchGroup
+        if let running = renewalInFlight {
+            group = running
+            renewalLock.unlock()
+        } else {
+            if let failed = lastFailedRenewal, Date().timeIntervalSince(failed) < Self.renewalCooldown {
+                renewalLock.unlock()
+                return .coolingDown
+            }
+            let executable = Self.claudeCandidates(home: homeDirectory).lazy
+                .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath() }
+                .first { FileManager.default.isExecutableFile(atPath: $0.path) && self.renewalRunner.verifySignature($0) }
+            guard let executable else {
+                renewalLock.unlock()
+                return .unavailable
+            }
+            if isCancelled(epoch) {
+                renewalLock.unlock()
+                return .cancelled
+            }
+            group = DispatchGroup()
+            renewalInFlight = group
+            group.enter()
+            renewalLock.unlock()
+            DispatchQueue.global(qos: .utility).async {
+                self.runClaudeRenewal(executable)
+                group.leave()
+            }
+        }
+        let finished = group.wait(timeout: .now() + Self.renewalWait) == .success
+        if isCancelled(epoch) { return .cancelled }
+        return finished ? .ran : .timedOut
+    }
 
-        let executable = Self.claudeCandidates(home: homeDirectory).lazy
-            .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath() }
-            .first { FileManager.default.isExecutableFile(atPath: $0.path) && self.renewalRunner.verifySignature($0) }
-        guard let executable else { return .unavailable }
-
+    private func runClaudeRenewal(_ executable: URL) {
+        var renewed = false
+        defer {
+            renewalLock.lock()
+            lastFailedRenewal = renewed ? nil : Date()
+            renewalInFlight = nil
+            renewalLock.unlock()
+        }
         let workDir = FileManager.default.temporaryDirectory.appendingPathComponent("bn-claude-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: false,
-                                                        attributes: [.posixPermissions: 0o700])) != nil else {
-            return .unavailable
-        }
+                                                        attributes: [.posixPermissions: 0o700])) != nil else { return }
         defer { try? FileManager.default.removeItem(at: workDir) }
 
         let started = Date()
         let result = renewalRunner.run(executable: executable, arguments: Self.claudeRenewalArguments,
-                                       environment: ["DISABLE_AUTOUPDATER": "1"],
+                                       environment: Self.claudeRenewalEnvironment,
                                        workingDirectory: workDir.path)
-        var renewed = false
         if case .found(let data) = readClaudeCredentials(epoch: Int.max - 1),
            case .success = Self.claudeCredentials(from: data) { renewed = true }
-        lastFailedRenewal = renewed ? nil : Date()
         onRenewal?("run=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) renewed=\(renewed)")
-        return result.status == .timedOut ? .timedOut : .ran
     }
+
+    /// Only the renewal and the usage request: no updater, telemetry or error reports.
+    static let claudeRenewalEnvironment = ["DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1",
+                                           "DISABLE_ERROR_REPORTING": "1",
+                                           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"]
 
     private func readClaudeCredentials(epoch: Int) -> CredentialRead {
         let tool = URL(fileURLWithPath: "/usr/bin/security")
@@ -455,7 +494,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
             for bucket in buckets {
                 let remaining = number(bucket["remaining_fraction"]) ?? number(bucket["remainingFraction"])
                 guard let remaining, remaining >= 0, remaining <= 1 else { continue }
-                let windowName = (bucket["window"] as? String)?.lowercased()
+                let windowName = (bucket["window"] as? String).flatMap(plainLabel)?.lowercased()
                 var window: [String: Any] = ["usedPercent": (1 - remaining) * 100]
                 if let minutes = agyWindowMinutes(windowName) { window["windowMinutes"] = minutes }
                 let resetText = (bucket["reset_time"] as? String) ?? (bucket["resetTime"] as? String)

@@ -84,6 +84,7 @@ final class AIControlCenterController {
     private var started = false
 
     private init() {
+        appliedSource = Self.sourceSignature
         manager = AIUsageManager(
             source: Self.makeSource(),
             enabledProviders: Self.enabledProvidersFromDefaults()
@@ -113,17 +114,8 @@ final class AIControlCenterController {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(keys: .aiCodexBarPath, .aiUsageSource, options: [])
-            .sink { [weak self] _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.manager.setSource(Self.makeSource())
-                    if Defaults[.aiControlCenterEnabled] { self.manager.refresh() }
-                }
-            }
-            .store(in: &cancellables)
-
-        Defaults.publisher(keys: .aiCodexBarConsent, .aiBuiltInConsent, .aiUsageSource, options: [])
+        // Source and consent are applied together in applyEnabledState (review round 13).
+        Defaults.publisher(keys: .aiCodexBarPath, .aiUsageSource, .aiCodexBarConsent, .aiBuiltInConsent, options: [])
             .sink { [weak self] _ in Task { @MainActor in self?.applyEnabledState() } }
             .store(in: &cancellables)
 
@@ -164,8 +156,23 @@ final class AIControlCenterController {
         manager.shutdown()
     }
 
-    private func applyEnabledState() {
+    /// The source settings the manager's source was made from.
+    private var appliedSource: String
+    private static var sourceSignature: String { "\(Defaults[.aiUsageSource].rawValue)|\(Defaults[.aiCodexBarPath])" }
+
+    /// Changes the source and its consent in one synchronous step, so the manager never holds one
+    /// source together with the other source's consent.
+    private func applySource() {
+        if appliedSource != Self.sourceSignature {
+            appliedSource = Self.sourceSignature
+            manager.fetchingAllowed = false
+            manager.setSource(Self.makeSource())
+        }
         manager.fetchingAllowed = Self.consentGiven
+    }
+
+    private func applyEnabledState() {
+        applySource()
         if Defaults[.aiControlCenterEnabled] && Self.consentGiven {
             manager.startAutoRefresh(interval: Defaults[.aiRefreshInterval].duration)
         } else {

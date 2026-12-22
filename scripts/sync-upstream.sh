@@ -33,13 +33,15 @@ FEATURE=feature/ai-control-center
 
 die() { echo "$*" >&2; exit 1; }
 require_clean() {
-    [[ -z "$(git status --porcelain --untracked-files=no)" ]] \
-        || die "The working tree has uncommitted changes. Commit or stash them first."
+    # Untracked files count too: the build would include them although the commit does not.
+    [[ -z "$(git status --porcelain)" ]] \
+        || die "The working tree has uncommitted or untracked files. Commit, stash or remove them first."
 }
 fetch() {
     [[ "${SYNC_NO_FETCH:-0}" == 1 ]] && return 0
-    git fetch -q upstream
-    git fetch -q origin
+    # Explicit returns: `set -e` does not apply inside a function called as a condition.
+    git fetch -q upstream || return 1
+    git fetch -q origin || return 1
 }
 new_branch_name() {
     local name="sync/upstream-$(date +%Y%m%d)" n=2
@@ -91,7 +93,9 @@ manual_result() {
         exit 1
     fi
     # --finish accepts exactly this commit (review round 12, P1-7).
-    git config boringnotch.syncpassed "$(git rev-parse HEAD)"
+    [[ "$(git rev-parse HEAD)" == "$tested" && -z "$(git status --porcelain)" ]] \
+        || die "The tree changed while it was being checked. Run: scripts/sync-upstream.sh --check"
+    git config boringnotch.syncpassed "$tested"
     echo "All checks passed on $branch. main is unchanged and nothing was pushed."
     echo "Next: scripts/install.sh   → use the app for a while"
     echo "Then: scripts/sync-upstream.sh --finish   (or give up: git switch main && git branch -D $branch)"
@@ -186,6 +190,7 @@ case "${1:-}" in
     require_clean
     branch=$(git symbolic-ref --short HEAD)
     [[ "$branch" == sync/upstream-* ]] || die "Run --check on the sync/upstream-* branch (now on $branch)."
+    tested=$(git rev-parse HEAD)
     ok=0; run_checks || ok=1
     manual_result "$branch" "$ok"
     exit 0
@@ -252,5 +257,6 @@ if ! git merge -q --no-ff "$UPSTREAM_REF" -m "Merge upstream boring.notch ($(git
     exit 2
 fi
 
+tested=$(git rev-parse HEAD)
 ok=0; run_checks || ok=1
 manual_result "$branch" "$ok"
