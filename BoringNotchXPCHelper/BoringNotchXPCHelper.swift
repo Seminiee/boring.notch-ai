@@ -47,7 +47,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
     /// Diagnostics: run METADATA only (time, provider, status, exit code, duration, output size).
     /// Never the output itself, so no account data. ~/Library/Logs/BoringNotchAI/helper-runs.log
-    /// (folder 700, file 600, trimmed to the last 200 lines).
+    /// (folder 700, file 600, trimmed to the last 2000 lines).
     private static let runLogQueue = DispatchQueue(label: "boringnotch.ai.runlog")
 
     /// Keyword CATEGORIES found in an error payload (never the text itself).
@@ -87,7 +87,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
             lines.append("\(ISO8601DateFormatter().string(from: Date())) \(text)")
-            let kept = lines.suffix(200).joined(separator: "\n") + "\n"
+            let kept = lines.suffix(2000).joined(separator: "\n") + "\n"
             try? kept.write(to: file, atomically: true, encoding: .utf8)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }

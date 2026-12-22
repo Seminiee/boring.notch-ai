@@ -38,7 +38,7 @@ AIUsageView ─ AIUsageManager ─ HelperQuotaProvider (앱, 샌드박스; 2026-
 3. 환경 변수는 최소한만 넘긴다: `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH`(`/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin`), `NO_COLOR=1`. 그 밖의 앱 환경은 넘기지 않는다.
 4. 제한시간 60초 (처음 45초로 잡았으나 앱 실행 중 한 번 40초 이상 걸린 사례가 있어 늘림; 앱 쪽 상한 75초). 넘으면 SIGTERM, 2초 뒤에도 살아 있으면 SIGKILL. 결과는 "시간 초과".
 5. stdout은 최대 1 MiB까지만 읽는다. 넘으면 프로세스를 종료하고 "응답 오류"로 처리한다. stderr는 읽어서 버린다 (64 KiB 상한, 파이프가 막히지 않게). **stderr 내용은 앱으로 보내지도, 기록하지도 않는다.**
-6. helper는 CodexBar 출력 내용을 디스크나 로그에 쓰지 않는다. 진단용으로 **실행 정보만** `~/Library/Logs/BoringNotchAI/helper-runs.log`(폴더 700, 파일 600, 최근 200줄)에 남긴다: 시각, 서비스, 상태, 종료 코드, 걸린 시간, 출력 크기, 오류 분류 단어(예: `cookie`). 오류 문구 원문과 계정 정보는 남기지 않는다.
+6. helper는 CodexBar 출력 내용을 디스크나 로그에 쓰지 않는다. 진단용으로 **실행 정보만** `~/Library/Logs/BoringNotchAI/helper-runs.log`(폴더 700, 파일 600, 최근 2000줄)에 남긴다: 시각, 서비스, 상태, 종료 코드, 걸린 시간, 출력 크기, 오류 분류 단어(예: `cookie`). 오류 문구 원문과 계정 정보는 남기지 않는다.
 7a. helper Info.plist에 `XPCService.JoinExistingSession = true`. 없으면 helper와 그 아래 CodexBar가 사용자 로그인 세션 밖에서 돌아 키체인을 못 쓴다 (2026-12-06 실측: Claude는 쿠키 오류, Antigravity는 60초 시간 초과, Codex만 성공 → 추가 후 셋 다 성공).
 
 **해석 (앱, Core)**

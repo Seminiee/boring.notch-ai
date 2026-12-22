@@ -373,10 +373,10 @@ final class NativeUsageFetcher: @unchecked Sendable {
         onRenewal?("run=\(result.status) exit=\(result.exitCode) seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) renewed=\(renewed)")
     }
 
-    /// Only the renewal and the usage request: no updater, telemetry or error reports.
+    /// No updater, telemetry or error reports. Do not add CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:
+    /// with it `/usage` makes no request at all, so nothing would be renewed.
     static let claudeRenewalEnvironment = ["DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1",
-                                           "DISABLE_ERROR_REPORTING": "1",
-                                           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"]
+                                           "DISABLE_ERROR_REPORTING": "1"]
 
     private func readClaudeCredentials(epoch: Int) -> CredentialRead {
         let tool = URL(fileURLWithPath: "/usr/bin/security")
