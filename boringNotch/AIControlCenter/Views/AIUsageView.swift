@@ -67,7 +67,7 @@ struct AIUsageView: View {
                 Text("Show your AI usage limits?")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AITheme.primaryText)
-                Text("Reads your Codex, Claude and Antigravity sign-ins on this Mac (CLI login files, Claude Code's Keychain item, the agy CLI) only to ask each service for usage. Tokens are never stored.")
+                Text("Reads your Codex, Claude and Antigravity sign-ins on this Mac to ask each service for usage, and runs Claude Code to renew an expired one. Tokens are never stored.")
                     .font(.system(size: 10))
                     .foregroundStyle(AITheme.secondaryText)
                     .lineLimit(3)

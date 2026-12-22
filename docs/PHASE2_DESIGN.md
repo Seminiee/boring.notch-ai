@@ -129,7 +129,8 @@ CodexBar 없이 helper가 직접 조회하는 기본 방식. CodexBar는 설정�
   - Codex: `~/.codex/auth.json` → `GET https://chatgpt.com/backend-api/wham/usage`
   - Claude: `/usr/bin/security find-generic-password -s "Claude Code-credentials" -w` (Apple 서명 확인) 또는 `~/.claude/.credentials.json` → `GET https://api.anthropic.com/api/oauth/usage`
   - Antigravity: `agy usage --json` (Google 팀 `EQHXZ8M8AV` 서명 확인, 빈 임시 작업 폴더, 자동 업데이트 끔)
-- 토큰은 갱신·저장·기록·전달하지 않는다 (갱신하면 각 CLI의 refresh token이 바뀌어 로그인이 풀린다). 만료 시 `sign_in_expired` → "그 도구를 한 번 실행" 안내.
+- helper는 토큰 endpoint를 호출하지 않고 토큰을 저장·기록·전달하지 않는다 (직접 갱신하면 CLI의 refresh token이 바뀌어 로그인이 풀린다).
+- Claude 만료 시에는 서명 확인한 Claude Code로 `claude -p /usage --safe-mode --no-session-persistence`(모델 호출 없음)를 실행해 **Claude Code가 스스로** 갱신·저장하게 한 뒤 키체인을 다시 읽는다 (CodexBar의 위임 방식). 갱신 프로세스는 취소로 죽이지 않고, 실패 후 5분간 재시도하지 않는다. 갱신 실패는 캐시를 유지(`renew_failed`), refresh token까지 만료면 `sign_in_expired`.
 - 요청은 고정 호스트로만, 리다이렉트를 따르지 않고(Authorization 유출 방지), 쿠키·캐시 없음, 응답 1 MiB 제한.
 - 취소는 CodexBar 실행과 같은 epoch 방식 (`cancelCodexBarRuns(before:)`가 둘 다 멈춤).
 - 오류 코드 → 앱 문구: `CodexBarUsageParser.nativeError(code:provider:)`. 알 수 없는 코드는 일반 문구.

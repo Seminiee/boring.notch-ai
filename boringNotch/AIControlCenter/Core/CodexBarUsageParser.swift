@@ -301,6 +301,7 @@ enum CodexBarUsageParser {
         case "network"?: return .providerFailure("Could not reach the service")
         case "server"?: return .providerFailure("The service is unavailable right now")
         case "bad_response"?: return .invalidResponse("Unrecognized usage response")
+        case "renew_failed"?: return .providerFailure("Couldn't renew the sign-in. If this stays, open Claude Code once")
         case "tool_failed"?: return .providerFailure("agy did not report usage")
         default: return .providerFailure("Built-in usage check failed")
         }

@@ -10,9 +10,10 @@
 //  - Antigravity: `agy usage --json` (Google's documented CLI command; agy uses its own sign-in)
 //
 //  Rules
-//  - Sign-ins are only READ. Tokens are never refreshed, written, logged or passed to the app:
-//    refreshing would rotate the provider CLI's refresh token and sign it out. When a token has
-//    expired, the provider's own tool renews it the next time it runs.
+//  - Sign-ins are only READ. This code never calls a token endpoint and never writes, logs or passes
+//    tokens to the app: refreshing them itself would rotate the CLI's refresh token and sign it out.
+//    An expired Claude token is renewed by Claude Code itself: the helper runs `claude -p /usage`
+//    (no model call) and reads the Keychain item again. Other tools renew when they next run.
 //  - Requests go only to the fixed hosts above, never follow redirects, send no cookies, use no cache.
 //  - The result is CodexBar-shaped JSON (see CodexBarUsageParser) carrying only numbers, fixed
 //    labels and fixed error codes, so the app's parser, allowlists and privacy rules apply unchanged.
@@ -37,10 +38,12 @@ enum NativeUsageCode: String, Sendable {
     case apiKeyLogin = "api_key_login"
     case toolMissing = "tool_missing"
     case toolFailed = "tool_failed"
+    case renewFailed = "renew_failed"
 }
 
 final class NativeUsageFetcher: @unchecked Sendable {
     static let agyRequirement = #"anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "EQHXZ8M8AV""#
+    static let claudeRequirement = #"identifier "com.anthropic.claude-code" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "Q6L2SF6YDW""#
     static let securityToolRequirement = #"identifier "com.apple.security" and anchor apple"#
     static let codexUsageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
     static let claudeUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
@@ -49,6 +52,12 @@ final class NativeUsageFetcher: @unchecked Sendable {
     let homeDirectory: String
     private let agyRunner: CodexBarProcessRunner
     private let securityRunner: CodexBarProcessRunner
+    /// Separate runner that `cancel(before:)` never touches: killing Claude Code between the server
+    /// rotating its refresh token and the Keychain write could sign the user out.
+    private let renewalRunner: CodexBarProcessRunner
+    private let renewalLock = NSLock()
+    private var lastFailedRenewal: Date?
+    static let renewalCooldown: TimeInterval = 5 * 60
     private let session: URLSession
 
     private let lock = NSLock()
@@ -60,6 +69,7 @@ final class NativeUsageFetcher: @unchecked Sendable {
         self.homeDirectory = homeDirectory
         agyRunner = CodexBarProcessRunner(requirement: Self.agyRequirement, timeout: 60, homeDirectory: homeDirectory)
         securityRunner = CodexBarProcessRunner(requirement: Self.securityToolRequirement, timeout: 10, homeDirectory: homeDirectory)
+        renewalRunner = CodexBarProcessRunner(requirement: Self.claudeRequirement, timeout: 30, homeDirectory: homeDirectory)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 30
@@ -211,18 +221,14 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     private func fetchClaude(epoch: Int) -> [String: Any]? {
         let source = "native-oauth"
-        let credentialData: Data
-        switch readClaudeCredentials(epoch: epoch) {
-        case .found(let data): credentialData = data
-        case .cancelled: return nil
-        // A slow Keychain is not a sign-out: signing out would wipe the cached values (round 12, P2-11).
-        case .timedOut: return Self.errorEntry("claude", source: source, .timeout)
-        case .missing: return Self.errorEntry("claude", source: source, .notSignedIn)
-        }
+        let resolved = Self.resolveClaudeCredentials(
+            read: { self.readClaudeCredentials(epoch: epoch) },
+            renew: { self.renewClaudeSignIn(epoch: epoch) })
         let credentials: ClaudeCredentials
-        switch Self.claudeCredentials(from: credentialData) {
+        switch resolved {
         case .success(let value): credentials = value
         case .failure(let code): return Self.errorEntry("claude", source: source, code.code)
+        case nil: return nil
         }
         let headers = [
             "Authorization": "Bearer \(credentials.accessToken)",
@@ -247,7 +253,86 @@ final class NativeUsageFetcher: @unchecked Sendable {
 
     /// The Keychain item via /usr/bin/security (no prompt: Claude Code writes it with that tool),
     /// else the credentials file Claude Code uses when the Keychain is not available.
-    private enum CredentialRead { case found(Data), missing, timedOut, cancelled }
+    enum CredentialRead { case found(Data), missing, timedOut, cancelled }
+    enum Renewal { case ran, timedOut, unavailable, coolingDown, cancelled }
+
+    /// Reads the sign-in; if its access token has expired, has Claude Code renew it and reads again.
+    /// Success is judged only by what the Keychain holds afterwards. nil = cancelled.
+    static func resolveClaudeCredentials(now: () -> Date = { Date() },
+                                         read: () -> CredentialRead,
+                                         renew: () -> Renewal) -> Result<ClaudeCredentials, CodeError>? {
+        func parse(_ read: CredentialRead) -> (Result<ClaudeCredentials, CodeError>, Data?)? {
+            switch read {
+            case .found(let data): return (claudeCredentials(from: data, now: now()), data)
+            case .cancelled: return nil
+            // A slow Keychain is not a sign-out: signing out would wipe the cached values (round 12, P2-11).
+            case .timedOut: return (.failure(CodeError(code: .timeout)), nil)
+            case .missing: return (.failure(CodeError(code: .notSignedIn)), nil)
+            }
+        }
+        guard let (first, data) = parse(read()) else { return nil }
+        guard case .failure(let error) = first, error.code == .signInExpired else { return first }
+        // The refresh token itself has expired: only signing in again helps.
+        if let data, refreshTokenExpired(data, now: now()) { return first }
+
+        let renewal = renew()
+        switch renewal {
+        case .cancelled: return nil
+        case .unavailable: return first   // no verifiable Claude Code: the user has to open it
+        case .ran, .timedOut, .coolingDown: break
+        }
+        guard let (second, _) = parse(read()) else { return nil }
+        guard case .failure(let after) = second, after.code == .signInExpired else { return second }
+        // Still expired although the sign-in should be renewable (offline, Claude Code error):
+        // keep the cached values instead of treating it as signed out.
+        return .failure(CodeError(code: renewal == .timedOut ? .timeout : .renewFailed))
+    }
+
+    static func refreshTokenExpired(_ data: Data, now: Date) -> Bool {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let oauth = root["claudeAiOauth"] as? [String: Any],
+              let ms = number(oauth["refreshTokenExpiresAt"]) else { return false }
+        return Date(timeIntervalSince1970: ms / 1000) <= now
+    }
+
+    static func claudeCandidates(home: String) -> [String] {
+        [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+    }
+
+    static let claudeRenewalArguments = ["-p", "/usage", "--output-format", "json",
+                                         "--no-session-persistence", "--safe-mode", "--strict-mcp-config"]
+
+    /// Runs Claude Code's own `/usage` command (no model call, no quota) in an empty directory, so
+    /// that Claude Code renews and stores its sign-in. One at a time, with a cooldown after failures.
+    private func renewClaudeSignIn(epoch: Int) -> Renewal {
+        renewalLock.lock(); defer { renewalLock.unlock() }
+        if isCancelled(epoch) { return .cancelled }
+        // Another request may have renewed while this one waited for the lock.
+        if case .found(let data) = readClaudeCredentials(epoch: epoch),
+           case .success = Self.claudeCredentials(from: data) { return .ran }
+        if let failed = lastFailedRenewal, Date().timeIntervalSince(failed) < Self.renewalCooldown { return .coolingDown }
+
+        let executable = Self.claudeCandidates(home: homeDirectory).lazy
+            .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath() }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) && self.renewalRunner.verifySignature($0) }
+        guard let executable else { return .unavailable }
+
+        let workDir = FileManager.default.temporaryDirectory.appendingPathComponent("bn-claude-\(UUID().uuidString)")
+        guard (try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: false,
+                                                        attributes: [.posixPermissions: 0o700])) != nil else {
+            return .unavailable
+        }
+        defer { try? FileManager.default.removeItem(at: workDir) }
+
+        let result = renewalRunner.run(executable: executable, arguments: Self.claudeRenewalArguments,
+                                       environment: ["DISABLE_AUTOUPDATER": "1"],
+                                       workingDirectory: workDir.path)
+        var renewed = false
+        if case .found(let data) = readClaudeCredentials(epoch: Int.max - 1),
+           case .success = Self.claudeCredentials(from: data) { renewed = true }
+        lastFailedRenewal = renewed ? nil : Date()
+        return result.status == .timedOut ? .timedOut : .ran
+    }
 
     private func readClaudeCredentials(epoch: Int) -> CredentialRead {
         let tool = URL(fileURLWithPath: "/usr/bin/security")

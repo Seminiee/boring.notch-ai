@@ -55,7 +55,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         if rawKind == "native" {
             let code = (error["code"] as? String) ?? ""
             let known = ["not_signed_in", "sign_in_expired", "unauthorized", "rate_limited", "network", "timeout",
-                         "server", "bad_response", "api_key_login", "tool_missing", "tool_failed"]
+                         "server", "bad_response", "api_key_login", "tool_missing", "tool_failed", "renew_failed"]
             return "native:" + (known.contains(code) ? code : "other")
         }
         let text = ((error["message"] as? String) ?? "").lowercased()

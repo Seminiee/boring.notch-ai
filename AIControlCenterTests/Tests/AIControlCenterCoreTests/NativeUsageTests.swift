@@ -133,6 +133,61 @@ final class NativeUsageTests: XCTestCase {
         XCTAssertEqual(NativeUsageFetcher.claudeCredentials(from: json(#"{"mcpOAuth":{}}"#), now: now), .failure(.init(code: .notSignedIn)))
     }
 
+    // MARK: Claude renewal
+
+    private func claudeData(expiresIn: TimeInterval, refreshExpiresIn: TimeInterval = 86_400, now: Date) -> Data {
+        let access = Int((now.timeIntervalSince1970 + expiresIn) * 1000)
+        let refresh = Int((now.timeIntervalSince1970 + refreshExpiresIn) * 1000)
+        return json(#"{"claudeAiOauth":{"accessToken":"tok","expiresAt":\#(access),"refreshTokenExpiresAt":\#(refresh)}}"#)
+    }
+
+    private func resolve(_ reads: [NativeUsageFetcher.CredentialRead], renewal: NativeUsageFetcher.Renewal,
+                         now: Date) -> (Result<NativeUsageFetcher.ClaudeCredentials, NativeUsageFetcher.CodeError>?, Int) {
+        var queue = reads
+        var renewals = 0
+        let result = NativeUsageFetcher.resolveClaudeCredentials(
+            now: { now },
+            read: { queue.isEmpty ? .missing : queue.removeFirst() },
+            renew: { renewals += 1; return renewal })
+        return (result, renewals)
+    }
+
+    func testValidTokenIsNotRenewed() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (result, renewals) = resolve([.found(claudeData(expiresIn: 3600, now: now))], renewal: .ran, now: now)
+        XCTAssertEqual(try result?.get().accessToken, "tok")
+        XCTAssertEqual(renewals, 0)
+    }
+
+    func testExpiredTokenIsRenewedAndReadAgain() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (result, renewals) = resolve([.found(claudeData(expiresIn: -10, now: now)),
+                                          .found(claudeData(expiresIn: 28_800, now: now))], renewal: .ran, now: now)
+        XCTAssertEqual(try result?.get().accessToken, "tok")
+        XCTAssertEqual(renewals, 1)
+    }
+
+    func testRenewalFailuresKeepTheCache() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expired = NativeUsageFetcher.CredentialRead.found(claudeData(expiresIn: -10, now: now))
+        for (renewal, code) in [(NativeUsageFetcher.Renewal.ran, NativeUsageCode.renewFailed),
+                                (.coolingDown, .renewFailed), (.timedOut, .timeout)] {
+            let (result, _) = resolve([expired, expired], renewal: renewal, now: now)
+            XCTAssertEqual(result, .failure(.init(code: code)), "\(renewal)")
+        }
+    }
+
+    func testSignInNeededWhenRenewalCannotHelp() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expired = NativeUsageFetcher.CredentialRead.found(claudeData(expiresIn: -10, now: now))
+        XCTAssertEqual(resolve([expired], renewal: .unavailable, now: now).0, .failure(.init(code: .signInExpired)))
+        let dead = NativeUsageFetcher.CredentialRead.found(claudeData(expiresIn: -10, refreshExpiresIn: -1, now: now))
+        let (result, renewals) = resolve([dead], renewal: .ran, now: now)
+        XCTAssertEqual(result, .failure(.init(code: .signInExpired)))
+        XCTAssertEqual(renewals, 0)
+        XCTAssertNil(resolve([expired], renewal: .cancelled, now: now).0)
+    }
+
     // MARK: Antigravity
 
     func testAgyReportBecomesNamedWindow() throws {

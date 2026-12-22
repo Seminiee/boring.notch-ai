@@ -48,7 +48,7 @@ scripts/install.sh
   - Codex: `~/.codex/auth.json` → OpenAI 사용량 조회
   - Claude: 키체인의 "Claude Code-credentials" 항목 (Claude Code가 저장할 때 쓰는 macOS 기본 `security` 도구로 읽어서 보통 허용 창이 뜨지 않음) → Anthropic 사용량 조회
   - Antigravity: `agy usage --json` 실행 (Google 서명 확인 후, 빈 임시 폴더에서 실행)
-  - 로그인이 만료되면 그 도구(Claude Code, `codex`, `agy`)를 한 번 실행하면 갱신됩니다. 앱은 토큰을 갱신하지 않습니다 (갱신하면 그 도구의 로그인이 풀릴 수 있어서).
+  - 앱은 토큰을 직접 갱신하지 않습니다 (갱신하면 그 도구의 로그인이 풀릴 수 있어서). Claude 로그인이 만료되면 앱이 Claude Code의 `claude -p /usage`(모델 호출 없음)를 실행해 Claude Code가 스스로 갱신하게 합니다. Codex·Antigravity는 그 도구를 한 번 실행하면 갱신됩니다.
 - **CodexBar** 방식을 고르면 macOS가 CodexBar용 권한을 물을 수 있습니다. 특히 **"문서 폴더의 파일에 접근하려고 합니다"**는 허용해야 CodexBar의 Antigravity 조회가 동작합니다. Built-in 방식에는 필요 없습니다.
 - 설정 → **General → Launch at login**을 켜면 로그인할 때 자동으로 실행됩니다.
 - 노치를 열고 게이지 아이콘 탭에서 서비스별 남은 한도와 초기화까지 남은 시간을 봅니다.

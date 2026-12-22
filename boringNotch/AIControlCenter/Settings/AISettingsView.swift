@@ -92,7 +92,7 @@ struct AISettingsView: View {
             } footer: {
                 switch usageSource {
                 case .builtIn:
-                    Text("This app's helper reads each service's own sign-in on this Mac (Codex CLI login file, Claude Code's Keychain item, the agy CLI) and asks that service for your limits. Tokens are only read, never stored, renewed or sent anywhere else. If a sign-in has expired, run that tool once to renew it.")
+                    Text("This app's helper reads each service's own sign-in on this Mac (Codex CLI login file, Claude Code's Keychain item, the agy CLI) and asks that service for your limits. Tokens are only read and sent only to that service. When Claude's sign-in expires, Claude Code itself is run to renew it (no model call); for the others, run that tool once.")
                 case .codexBar:
                     Text("Usage is read by the CodexBar app's command-line tool, run by this app's helper. Sign in to each service on this Mac (CodexBar reuses those logins). boring.notch never stores or copies tokens or cookies; only a CodexBarCLI signed by CodexBar's developer is run.")
                 }
